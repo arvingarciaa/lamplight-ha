@@ -1,0 +1,79 @@
+# Core sensors: scene undo, effects, announcements, clock. No hardware needed.
+template:
+  - triggers:
+      - trigger: time_pattern
+        minutes: /1
+    sensor:
+      - name: "Lamplight clock"
+        unique_id: lamplight_clock
+        icon: mdi:clock-outline
+        state: "{{ now().strftime('%H:%M') }}"
+
+  - trigger:
+      - trigger: event
+        event_type: lamplight_scene_rec
+    sensor:
+      - name: "Lamplight scenes"
+        unique_id: lamplight_scenes
+        icon: mdi:palette
+        state: "{{ now().timestamp() | round(1) }}"
+        attributes:
+          scenes: >-
+            {% set s = this.attributes.scenes if this is defined and this.attributes is defined and this.attributes.scenes is mapping else {} %}
+            {% set k = trigger.event.data.key %}
+            {% set ns = namespace(d={}) %}
+            {% for kk, vv in s.items() if kk != k %}{% set ns.d = dict(ns.d, **{kk: vv}) %}{% endfor %}
+            {{ dict(ns.d, **{k: trigger.event.data.rec}) }}
+
+  - trigger:
+      - trigger: event
+        event_type: lamplight_announce
+    sensor:
+      - name: "Tablet announce"
+        unique_id: tablet_announce
+        icon: mdi:bullhorn
+        state: "{{ trigger.event.data.get('id', 'idle') | string }}"
+        attributes:
+          kind: "{{ trigger.event.data.get('kind', '') }}"
+          title: "{{ trigger.event.data.get('title', '') }}"
+          message: "{{ trigger.event.data.get('message', '') }}"
+          emoji: "{{ trigger.event.data.get('icon', '') }}"
+          seconds: "{{ trigger.event.data.get('seconds', 20) | int(20) }}"
+
+  - trigger:
+      - trigger: event
+        event_type: lamplight_vacuum_runner
+    sensor:
+      - name: "Vacuum runner"
+        unique_id: vacuum_runner
+        icon: mdi:account-clock
+        state: "{{ trigger.event.data.get('person', 'none') }}"
+        attributes:
+          routine: "{{ trigger.event.data.get('routine', '') }}"
+
+  - trigger:
+      - trigger: event
+        event_type: lamplight_fx
+    sensor:
+      - name: "Lamplight fx"
+        unique_id: lamplight_fx
+        icon: mdi:creation
+        state: "{{ now().timestamp() | round(1) }}"
+        attributes:
+          bulbs: >-
+            {% set s = this.attributes.bulbs if this is defined and this.attributes is defined and this.attributes.bulbs is mapping else {} %}
+            {% set k = trigger.event.data.light %}
+            {% set ns = namespace(d={}) %}
+            {% for kk, vv in s.items() if kk != k %}{% set ns.d = dict(ns.d, **{kk: vv}) %}{% endfor %}
+            {{ dict(ns.d, **{k: trigger.event.data.rec}) }}
+
+  - trigger:
+      - trigger: event
+        event_type: lamplight_tablet_go
+    sensor:
+      - name: "Tablet go"
+        unique_id: tablet_go
+        icon: mdi:tablet
+        state: "{{ trigger.event.data.get('path', '/ll-tablet/home') }}"
+        attributes:
+          t: "{{ trigger.event.data.get('t', '') }}"

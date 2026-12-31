@@ -1,0 +1,148 @@
+{
+ "inside": [
+  "switch.1f_door_switch_4_center",
+  "switch.1f_door_switch_2_center",
+  "switch.1f_door_switch_2_right",
+  "switch.1f_door_switch_2_left",
+  "switch.fireplace",
+  "switch.1f_kitchen_switch_2_left",
+  "switch.1f_kitchen_switch_2_right",
+  "switch.kitchen_sink_lights",
+  "switch.1f_dining_switch_1_left",
+  "switch.1f_dining_switch_1_right",
+  "switch.1f_dining_switch_2_left",
+  "switch.2f_living_switch_1_left",
+  "switch.2f_living_switch_2_left",
+  "switch.2f_living_switch_2_center",
+  "switch.2f_living_switch_2_right",
+  "switch.alex_bedroom_big_light",
+  "switch.alex_bedroom_cabinet_light",
+  "switch.alex_bedroom_small_lights_l1",
+  "switch.alex_bedroom_small_lights_l2",
+  "switch.alex_bedroom_small_lights_l3",
+  "light.alex_bedroom_big_lamp",
+  "light.alex_bedroom_small_lamp",
+  "switch.2f_emma_switch_2_relay_left",
+  "switch.2f_emma_switch_2_relay_right",
+  "switch.2f_emma_switch_3_relay_left",
+  "switch.2f_emma_switch_3_relay_right",
+  "light.emma_bedroom_big_lamp",
+  "light.dining_big_light",
+  "light.staircase_landing",
+  "switch.1f_dining_switch_2_right",
+  "switch.2f_hallway_switch_2_left",
+  "switch.2f_hallway_switch_2_right"
+ ],
+ "outside": [
+  "switch.1f_door_switch_3_left",
+  "switch.1f_door_switch_3_right",
+  "switch.1f_door_switch_4_right",
+  "switch.1f_door_switch_5_center",
+  "switch.1f_door_switch_4_left",
+  "switch.2f_living_switch_1_right",
+  "switch.2f_living_switch_1_center",
+  "switch.outdoor_string_lights",
+  "switch.1f_door_switch_5_right",
+  "switch.1f_door_switch_3_center",
+  "switch.1f_door_switch_5_left",
+  "switch.2f_master_bedroom_balcony_switch_relay_left",
+  "switch.alex_bedroom_window_light",
+  "switch.2f_master_bedroom_balcony_switch_relay_right",
+  "switch.christmas_tree",
+  "switch.porch_lantern"
+ ],
+ "groups": {
+  "switch.scene_welcome": [
+   "switch.1f_dining_switch_1_left",
+   "switch.1f_dining_switch_1_right",
+   "switch.1f_door_switch_2_left",
+   "switch.1f_kitchen_switch_2_left",
+   "switch.1f_kitchen_switch_2_right",
+   "switch.1f_door_switch_3_left",
+   "switch.1f_door_switch_3_right",
+   "switch.1f_door_switch_4_right",
+   "switch.1f_door_switch_5_center"
+  ],
+  "switch.scene_dinner": [
+   "switch.1f_dining_switch_1_left",
+   "switch.1f_dining_switch_1_right",
+   "switch.1f_door_switch_2_left",
+   "switch.1f_kitchen_switch_2_left",
+   "switch.1f_kitchen_switch_2_right"
+  ],
+  "switch.indoor_lights": [
+   "switch.1f_dining_switch_1_left",
+   "switch.1f_dining_switch_1_right",
+   "switch.1f_door_switch_2_left",
+   "switch.2f_living_switch_1_left",
+   "switch.2f_living_switch_1_center",
+   "switch.2f_living_switch_2_left",
+   "switch.2f_living_switch_2_center",
+   "switch.2f_living_switch_2_right",
+   "switch.2f_hallway_switch_2_left",
+   "switch.2f_hallway_switch_2_right",
+   "switch.1f_kitchen_switch_2_left",
+   "switch.1f_kitchen_switch_2_right"
+  ],
+  "switch.outdoor_night_lights": [
+   "switch.1f_door_switch_3_center",
+   "switch.1f_door_switch_5_left"
+  ],
+  "switch.2f_emma_lights": [
+   "switch.2f_emma_switch_2_relay_left",
+   "switch.2f_emma_switch_2_relay_right",
+   "switch.2f_emma_switch_3_relay_left",
+   "switch.2f_emma_switch_3_relay_right"
+  ],
+  "switch.outdoor_lights": [
+   "switch.1f_door_switch_2_center",
+   "switch.1f_door_switch_2_right",
+   "switch.1f_door_switch_3_left",
+   "switch.1f_door_switch_3_center",
+   "switch.1f_door_switch_3_right",
+   "switch.1f_door_switch_4_left",
+   "switch.1f_door_switch_4_center",
+   "switch.1f_door_switch_4_right",
+   "switch.1f_door_switch_5_left",
+   "switch.1f_door_switch_5_center",
+   "switch.1f_door_switch_5_right",
+   "switch.2f_living_switch_1_right"
+  ],
+  "switch.2f_living_lights": [
+   "switch.2f_living_switch_1_left",
+   "switch.2f_living_switch_2_left",
+   "switch.2f_living_switch_2_center",
+   "switch.2f_living_switch_2_right"
+  ],
+  "switch.1f_kitchen_lights": [
+   "switch.1f_kitchen_switch_2_left",
+   "switch.1f_kitchen_switch_2_right"
+  ],
+  "switch.1f_dining_lights": [
+   "switch.1f_dining_switch_1_left",
+   "switch.1f_dining_switch_1_right"
+  ],
+  "switch.1f_front_door_entry_lights": [
+   "switch.1f_door_switch_3_left",
+   "switch.1f_door_switch_3_right",
+   "switch.1f_door_switch_4_right",
+   "switch.1f_door_switch_5_center"
+  ]
+ },
+ "start_on": [
+  "switch.1f_door_switch_2_left",
+  "switch.1f_dining_switch_1_left",
+  "switch.1f_dining_switch_1_right",
+  "switch.1f_dining_switch_2_left",
+  "switch.1f_kitchen_switch_2_right",
+  "switch.2f_living_switch_2_center",
+  "switch.2f_living_switch_1_left",
+  "switch.outdoor_string_lights",
+  "switch.1f_door_switch_3_center",
+  "switch.1f_door_switch_5_left",
+  "switch.christmas_tree",
+  "light.alex_bedroom_big_lamp",
+  "light.alex_bedroom_small_lamp",
+  "switch.fireplace"
+ ]
+}

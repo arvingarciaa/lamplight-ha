@@ -1,0 +1,256 @@
+# Sensors that read YOUR devices: lights, weather, vacuum position, battery forecast, long-term logs.
+# Change the entity ids, and delete the blocks you have no device for.
+# sensor.front_door_lock is not made here: every lock reports differently. Give it one of the states
+# Open, Closed, Unlocked or Locked, or leave it out.
+template:
+  - sensor:
+      - name: "Lights on inside"
+        unique_id: lamplight_lights_on_inside
+        icon: mdi:lightbulb-group
+        # Give your indoor lights the label "Light: indoor" (id light_indoor)
+        state: "{{ label_entities('light_indoor') | select('is_state', 'on') | list | count }}"
+      - name: "Lights on outside"
+        unique_id: lamplight_lights_on_outside
+        icon: mdi:outdoor-lamp
+        state: "{{ label_entities('light_outdoor') | select('is_state', 'on') | list | count }}"
+      - name: "Battery runs out"
+        unique_id: lamplight_battery_runs_out
+        device_class: timestamp
+        state: "{{ state_attr('sensor.battery_forecast', 'runs_out') }}"
+        availability: "{{ state_attr('sensor.battery_forecast', 'runs_out') is not none }}"
+      - name: "Battery hours left"
+        unique_id: lamplight_battery_hours_left
+        unit_of_measurement: h
+        state: "{{ ((state_attr('sensor.battery_forecast', 'runs_out') | as_datetime - now()).total_seconds() / 3600) | round(1) }}"
+        availability: "{{ state_attr('sensor.battery_forecast', 'runs_out') is not none }}"
+
+  - trigger:
+      - trigger: time_pattern
+        seconds: "/10"
+        id: tick
+      - trigger: state
+        entity_id: vacuum.robot_vacuum
+        id: change
+      - trigger: event
+        event_type: event_template_reloaded
+        id: change
+      - trigger: homeassistant
+        event: start
+        id: change
+    condition:
+      - condition: template
+        value_template: >-
+          {{ trigger.id == 'change' or states('vacuum.robot_vacuum') in ['cleaning', 'returning'] }}
+    action:
+      - action: roborock.get_vacuum_current_position
+        target:
+          entity_id: vacuum.robot_vacuum
+        response_variable: pos
+        continue_on_error: true
+    sensor:
+      - name: "Vacuum position"
+        unique_id: lamplight_vacuum_position
+        icon: mdi:robot-vacuum
+        state: >-
+          {% set p = (pos | default({})).get('vacuum.robot_vacuum') %}
+          {{ (p.x ~ ',' ~ p.y) if p else this.state }}
+        attributes:
+          x: >-
+            {% set p = (pos | default({})).get('vacuum.robot_vacuum') %}
+            {{ p.x if p else this.attributes.get('x', 0) }}
+          y: >-
+            {% set p = (pos | default({})).get('vacuum.robot_vacuum') %}
+            {{ p.y if p else this.attributes.get('y', 0) }}
+
+  - triggers:
+      - trigger: time_pattern
+        minutes: /30
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    actions:
+      - action: weather.get_forecasts
+        target:
+          entity_id: weather.forecast_home
+        data:
+          type: hourly
+        response_variable: h
+      - action: weather.get_forecasts
+        target:
+          entity_id: weather.forecast_home
+        data:
+          type: daily
+        response_variable: d
+    sensor:
+      - name: "Weather forecast"
+        unique_id: lamplight_weather_forecast
+        icon: mdi:weather-partly-cloudy
+        state: "{{ states('weather.forecast_home') }}"
+        attributes:
+          hourly: "{{ h['weather.forecast_home'].forecast[:12] | list }}"
+          daily: "{{ d['weather.forecast_home'].forecast[:6] | list }}"
+
+  - triggers:
+      - trigger: time_pattern
+        minutes: "/15"
+        seconds: 30
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    conditions:
+      - condition: time
+        after: "17:00:00"
+        before: "07:00:00"
+      - condition: template
+        value_template: "{{ has_value('sensor.solar_inverter_battery_soc') }}"
+    actions:
+      - action: recorder.get_statistics
+        data:
+          start_time: "{{ (now() - timedelta(days=23)).isoformat() }}"
+          statistic_ids:
+            - sensor.solar_inverter_backup_load_power
+            - sensor.solar_inverter_total_pv_power
+            - sensor.solar_inverter_battery_soc
+          period: hour
+          types:
+            - mean
+        response_variable: hist
+      - variables:
+          asof: "{{ as_timestamp(now()) }}"
+          soc: "{{ states('sensor.solar_inverter_battery_soc') | float }}"
+      - variables:
+          result: |-
+            {%- set LO = 'sensor.solar_inverter_backup_load_power' -%}
+            {%- set PV = 'sensor.solar_inverter_total_pv_power' -%}
+            {%- set SO = 'sensor.solar_inverter_battery_soc' -%}
+            {%- set ns = namespace(L={}, P={}, S={}, a=0, b=0, last=[], runs=[]) -%}
+            {%- set st = hist.statistics -%}
+            {%- set rows = st.get(LO, []) | selectattr('mean', 'number') | list -%}
+            {%- set ns.L = dict(zip(rows | map(attribute='start') | map('as_timestamp') | map('int'), rows | map(attribute='mean'))) -%}
+            {%- set rows = st.get(PV, []) | selectattr('mean', 'number') | list -%}
+            {%- set ns.P = dict(zip(rows | map(attribute='start') | map('as_timestamp') | map('int'), rows | map(attribute='mean'))) -%}
+            {%- set rows = st.get(SO, []) | selectattr('mean', 'number') | list -%}
+            {%- set ns.S = dict(zip(rows | map(attribute='start') | map('as_timestamp') | map('int'), rows | map(attribute='mean'))) -%}
+            {%- set local = asof | as_datetime | as_local -%}
+            {%- set night = (as_timestamp(local.replace(hour=0, minute=0, second=0, microsecond=0)) - (86400 if local.hour < 12 else 0)) | int -%}
+            {%- set h0 = ((asof - night) // 3600) | int -%}
+            {%- set part = 1 - ((asof - night) % 3600) / 3600 -%}
+            {#- 1. Battery size: kWh used per % dropped, learned from the last 14 nights -#}
+            {%- for i in range(1, 15) -%}{%- for h in range(18, 29) -%}
+              {%- set t = night - i * 86400 + h * 3600 -%}
+              {%- set a, b, l, m = ns.S.get(t), ns.S.get(t + 3600), ns.L.get(t), ns.L.get(t + 3600) -%}
+              {%- if none not in [a, b, l, m] and b >= 27 and a >= b -%}
+                {%- set ns.a = ns.a + (l + m) / 2000 -%}{%- set ns.b = ns.b + a - b -%}
+              {%- endif -%}
+            {%- endfor -%}{%- endfor -%}
+            {%- set size = ns.a / ns.b if ns.b > 40 else 0.3 -%}
+            {#- 2. House use in the last two full hours tonight (kW, minus solar) -#}
+            {%- for t in [night + (h0 - 1) * 3600, night + (h0 - 2) * 3600] if t in ns.L -%}
+              {%- set ns.last = ns.last + [[ns.L[t] - ns.P.get(t, 0), 0] | max / 1000] -%}
+            {%- endfor -%}
+            {#- 3. Replay each of the last 21 nights, hour by hour, from tonight's battery level -#}
+            {%- if ns.last and h0 < 32 -%}{%- for i in range(1, 22) -%}
+              {%- set n = namespace(ev=[], left=(soc - 25) * size, prev=none, gaps=0, out=none, done=false) -%}
+              {%- set base = night - i * 86400 -%}
+              {%- for t in [base + (h0 - 1) * 3600, base + (h0 - 2) * 3600] if t in ns.L -%}
+                {%- set n.ev = n.ev + [[ns.L[t] - ns.P.get(t, 0), 0] | max / 1000] -%}
+              {%- endfor -%}
+              {%- if n.ev and (base + h0 * 3600) in ns.L -%}
+                {%- set dev = (ns.last | average - n.ev | average) * 0.3 -%}
+                {%- for h in range(h0, 32) -%}
+                  {%- set t = base + h * 3600 -%}
+                  {%- if t in ns.L -%}{%- set n.prev = [ns.L[t] - ns.P.get(t, 0), 0] | max / 1000 -%}
+                  {%- else -%}{%- set n.gaps = n.gaps + 1 -%}{%- endif -%}
+                  {%- if not n.done -%}
+                    {%- set kw = [n.prev + dev * 0.8 ** (h - h0), 0.15] | max -%}
+                    {%- set hrs = part if h == h0 else 1 -%}
+                    {%- set begin = asof if h == h0 else night + h * 3600 -%}
+                    {%- if n.left <= kw * hrs -%}
+                      {%- set n.out = begin + n.left / kw * 3600 -%}{%- set n.done = true -%}
+                    {%- else -%}{%- set n.left = n.left - kw * hrs -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endfor -%}
+                {%- if n.gaps <= 1 -%}{%- set ns.runs = ns.runs + [n.out if n.out is not none else night + 48 * 3600] -%}{%- endif -%}
+              {%- endif -%}
+            {%- endfor -%}{%- endif -%}
+            {%- set total = ns.runs | count -%}
+            {%- set early = ns.runs | select('lt', night + 29 * 3600) | list -%}
+            {{ {'nights': total, 'early': early | count,
+                'chance': (100 * (early | count) / total) | round(0) | int if total >= 5 else none,
+                'time': ns.runs | median | int if total >= 5 else none,
+                'size': size | round(3)} }}
+    sensor:
+      - name: "Battery forecast"
+        unique_id: battery_forecast_history
+        state_class: measurement
+        icon: mdi:battery-clock
+        unit_of_measurement: "%"
+        state: "{{ result.chance }}"
+        attributes:
+          runs_out: "{{ (result.time | as_datetime | as_local).isoformat() if result.time is not none else none }}"
+          nights_used: "{{ result.nights }}"
+          nights_early: "{{ result.early }}"
+          kwh_per_percent: "{{ result.size }}"
+          battery: "{{ soc }}"
+
+  - sensor:
+      - name: "Log Alex AC running"
+        unique_id: log_alex_ac_running
+        state_class: measurement
+        unit_of_measurement: "%"
+        availability: "{{ has_value('climate.alex_bedroom_ac') }}"
+        state: "{{ 0 if is_state('climate.alex_bedroom_ac', 'off') else 100 }}"
+      - name: "Log Alex AC set temperature"
+        unique_id: log_alex_ac_set_temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        device_class: temperature
+        availability: "{{ has_value('climate.alex_bedroom_ac') and not is_state('climate.alex_bedroom_ac', 'off') and state_attr('climate.alex_bedroom_ac', 'temperature') is number }}"
+        state: "{{ state_attr('climate.alex_bedroom_ac', 'temperature') }}"
+      - name: "Log Master AC running"
+        unique_id: log_master_ac_running
+        state_class: measurement
+        unit_of_measurement: "%"
+        availability: "{{ has_value('climate.master_bedroom_ac') }}"
+        state: "{{ 0 if is_state('climate.master_bedroom_ac', 'off') else 100 }}"
+      - name: "Log Master AC set temperature"
+        unique_id: log_master_ac_set_temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        device_class: temperature
+        availability: "{{ has_value('climate.master_bedroom_ac') and not is_state('climate.master_bedroom_ac', 'off') and state_attr('climate.master_bedroom_ac', 'temperature') is number }}"
+        state: "{{ state_attr('climate.master_bedroom_ac', 'temperature') }}"
+      - name: "Log outside temperature"
+        unique_id: log_outside_temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        device_class: temperature
+        availability: "{{ state_attr('weather.forecast_home', 'temperature') is number }}"
+        state: "{{ state_attr('weather.forecast_home', 'temperature') }}"
+      - name: "Log outside humidity"
+        unique_id: log_outside_humidity
+        state_class: measurement
+        unit_of_measurement: "%"
+        device_class: humidity
+        availability: "{{ state_attr('weather.forecast_home', 'humidity') is number }}"
+        state: "{{ state_attr('weather.forecast_home', 'humidity') }}"
+      - name: "Log cloud cover"
+        unique_id: log_cloud_cover
+        state_class: measurement
+        unit_of_measurement: "%"
+        availability: "{{ state_attr('weather.forecast_home', 'cloud_coverage') is number }}"
+        state: "{{ state_attr('weather.forecast_home', 'cloud_coverage') }}"
+      - name: "Log people home"
+        unique_id: log_people_home
+        state_class: measurement
+        unit_of_measurement: "people"
+        availability: "{{ states.person | rejectattr('state', 'in', ['unknown', 'unavailable']) | list | count > 0 }}"
+        state: "{{ states.person | selectattr('state', 'eq', 'home') | list | count }}"
+      - name: "Log battery forecast time"
+        unique_id: log_battery_forecast_time
+        state_class: measurement
+        unit_of_measurement: "h"
+        availability: "{% set t = state_attr('sensor.battery_forecast', 'runs_out') | string | as_datetime(none) %}{{ is_state('sun.sun', 'below_horizon') and t is not none and now() < t < now() + timedelta(hours=16) and (t | as_local).strftime('%H:%M') != '00:00' }}"
+        state: "{% set t = state_attr('sensor.battery_forecast', 'runs_out') | as_datetime | as_local %}{{ (t.hour + t.minute / 60 + (24 if t.hour < 12 else 0)) | round(2) }}"

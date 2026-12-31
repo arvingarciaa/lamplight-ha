@@ -1,0 +1,447 @@
+{
+ "type": "picture-elements",
+ "image": "/local/lamplight/house/blank.webp",
+ "dark_mode_image": "/local/lamplight/house/blank.webp",
+ "alt_text": "The house with current solar production, home consumption, grid power and battery charge",
+ "grid_options": {
+  "columns": "full",
+  "rows": "auto"
+ },
+ "card_mod": {
+  "style": ":host { display: block; width: 100%; max-width: 640px; margin: 0 auto; }\nha-card { border-radius: 18px; overflow: hidden; background: #141824; border: 1px solid rgba(255,255,255,.09); }"
+ },
+ "elements": [
+  {
+   "type": "custom:button-card",
+   "entity": "sensor.solar_inverter_grid_power_net",
+   "name": "GRID",
+   "icon": "mdi:transmission-tower",
+   "show_icon": false,
+   "show_name": true,
+   "show_state": true,
+   "show_label": false,
+   "state_display": "[[[ const s=entity?.state; const n=Number(s); return s && Number.isFinite(n) ? Math.round(n).toLocaleString('en-US')+' W' : 'Unavailable'; ]]]",
+   "tap_action": {
+    "action": "more-info"
+   },
+   "hold_action": {
+    "action": "more-info"
+   },
+   "style": {
+    "left": "20%",
+    "top": "27%",
+    "width": "22%",
+    "min-width": "86px",
+    "max-width": "168px",
+    "transform": "translate(-50%,-50%)"
+   },
+   "styles": {
+    "card": [
+     {
+      "background": "rgba(12,17,30,0.92)"
+     },
+     {
+      "border": "1px solid #36d9e666"
+     },
+     {
+      "border-radius": "13px"
+     },
+     {
+      "padding": "9px 6px"
+     },
+     {
+      "box-shadow": "0 4px 18px #36d9e622"
+     },
+     {
+      "min-height": "54px"
+     },
+     {
+      "color": "white"
+     }
+    ],
+    "grid": [
+     {
+      "grid-template-areas": "\"n\" \"s\""
+     },
+     {
+      "grid-template-columns": "1fr"
+     },
+     {
+      "grid-template-rows": "auto auto"
+     },
+     {
+      "row-gap": "2px"
+     }
+    ],
+    "name": [
+     {
+      "color": "#36d9e6"
+     },
+     {
+      "font-size": "11px"
+     },
+     {
+      "font-weight": "700"
+     },
+     {
+      "letter-spacing": "1px"
+     }
+    ],
+    "state": [
+     {
+      "font-size": "clamp(15px,2vw,21px)"
+     },
+     {
+      "font-weight": "700"
+     },
+     {
+      "line-height": "1.2"
+     },
+     {
+      "white-space": "nowrap"
+     }
+    ],
+    "label": [
+     {
+      "color": "#36d9e6"
+     },
+     {
+      "font-size": "clamp(10px,1.2vw,12px)"
+     },
+     {
+      "line-height": "1.25"
+     },
+     {
+      "white-space": "normal"
+     }
+    ]
+   }
+  },
+  {
+   "type": "custom:button-card",
+   "entity": "sensor.solar_inverter_backup_load_power",
+   "name": "HOME",
+   "icon": "mdi:home-lightning-bolt",
+   "show_icon": false,
+   "show_name": true,
+   "show_state": true,
+   "show_label": false,
+   "state_display": "[[[ const s=entity?.state; const n=Number(s); return s && Number.isFinite(n) ? Math.round(n).toLocaleString('en-US')+' W' : 'Unavailable'; ]]]",
+   "tap_action": {
+    "action": "more-info"
+   },
+   "hold_action": {
+    "action": "more-info"
+   },
+   "style": {
+    "left": "42%",
+    "top": "13%",
+    "width": "22%",
+    "min-width": "86px",
+    "max-width": "168px",
+    "transform": "translate(-50%,-50%)"
+   },
+   "styles": {
+    "card": [
+     {
+      "background": "rgba(12,17,30,0.92)"
+     },
+     {
+      "border": "1px solid #72eda066"
+     },
+     {
+      "border-radius": "13px"
+     },
+     {
+      "padding": "9px 6px"
+     },
+     {
+      "box-shadow": "0 4px 18px #72eda022"
+     },
+     {
+      "min-height": "54px"
+     },
+     {
+      "color": "white"
+     }
+    ],
+    "grid": [
+     {
+      "grid-template-areas": "\"n\" \"s\""
+     },
+     {
+      "grid-template-columns": "1fr"
+     },
+     {
+      "grid-template-rows": "auto auto"
+     },
+     {
+      "row-gap": "2px"
+     }
+    ],
+    "name": [
+     {
+      "color": "#72eda0"
+     },
+     {
+      "font-size": "11px"
+     },
+     {
+      "font-weight": "700"
+     },
+     {
+      "letter-spacing": "1px"
+     }
+    ],
+    "state": [
+     {
+      "font-size": "clamp(15px,2vw,21px)"
+     },
+     {
+      "font-weight": "700"
+     },
+     {
+      "line-height": "1.2"
+     },
+     {
+      "white-space": "nowrap"
+     }
+    ],
+    "label": [
+     {
+      "color": "#72eda0"
+     },
+     {
+      "font-size": "clamp(10px,1.2vw,12px)"
+     },
+     {
+      "line-height": "1.25"
+     },
+     {
+      "white-space": "normal"
+     }
+    ]
+   }
+  },
+  {
+   "type": "custom:button-card",
+   "entity": "sensor.solar_inverter_total_pv_power",
+   "name": "SOLAR",
+   "icon": "mdi:white-balance-sunny",
+   "show_icon": false,
+   "show_name": true,
+   "show_state": true,
+   "show_label": false,
+   "state_display": "[[[ const s=entity?.state; const n=Number(s); return s && Number.isFinite(n) ? Math.round(n).toLocaleString('en-US')+' W' : 'Unavailable'; ]]]",
+   "tap_action": {
+    "action": "more-info"
+   },
+   "hold_action": {
+    "action": "more-info"
+   },
+   "style": {
+    "left": "85%",
+    "top": "60%",
+    "width": "22%",
+    "min-width": "86px",
+    "max-width": "168px",
+    "transform": "translate(-50%,-50%)"
+   },
+   "styles": {
+    "card": [
+     {
+      "background": "rgba(12,17,30,0.92)"
+     },
+     {
+      "border": "1px solid #ffdc6266"
+     },
+     {
+      "border-radius": "13px"
+     },
+     {
+      "padding": "9px 6px"
+     },
+     {
+      "box-shadow": "0 4px 18px #ffdc6222"
+     },
+     {
+      "min-height": "54px"
+     },
+     {
+      "color": "white"
+     }
+    ],
+    "grid": [
+     {
+      "grid-template-areas": "\"n\" \"s\""
+     },
+     {
+      "grid-template-columns": "1fr"
+     },
+     {
+      "grid-template-rows": "auto auto"
+     },
+     {
+      "row-gap": "2px"
+     }
+    ],
+    "name": [
+     {
+      "color": "#ffdc62"
+     },
+     {
+      "font-size": "11px"
+     },
+     {
+      "font-weight": "700"
+     },
+     {
+      "letter-spacing": "1px"
+     }
+    ],
+    "state": [
+     {
+      "font-size": "clamp(15px,2vw,21px)"
+     },
+     {
+      "font-weight": "700"
+     },
+     {
+      "line-height": "1.2"
+     },
+     {
+      "white-space": "nowrap"
+     }
+    ],
+    "label": [
+     {
+      "color": "#ffdc62"
+     },
+     {
+      "font-size": "clamp(10px,1.2vw,12px)"
+     },
+     {
+      "line-height": "1.25"
+     },
+     {
+      "white-space": "normal"
+     }
+    ]
+   }
+  },
+  {
+   "type": "custom:button-card",
+   "entity": "sensor.solar_inverter_battery_soc",
+   "name": "BATTERY",
+   "icon": "mdi:battery-high",
+   "show_icon": false,
+   "show_name": true,
+   "show_state": true,
+   "show_label": true,
+   "state_display": "[[[ const s=states['sensor.solar_inverter_battery_soc']?.state; const n=Number(s); return s && Number.isFinite(n) ? Math.round(n)+'%' : 'Unavailable'; ]]]",
+   "label": "[[[ const c=states['sensor.solar_inverter_battery_charge_power']?.state, d=states['sensor.solar_inverter_battery_discharge_power']?.state; if (!c || !d || !Number.isFinite(Number(c)) || !Number.isFinite(Number(d))) return 'Unavailable'; const cv=Number(c),dv=Number(d); if(cv>dv) return 'Charging '+Math.round(cv).toLocaleString('en-US')+' W'; if(dv>cv) return 'Discharging '+Math.round(dv).toLocaleString('en-US')+' W'; return 'Idle · 0 W'; ]]]",
+   "triggers_update": [
+    "sensor.solar_inverter_battery_soc",
+    "sensor.solar_inverter_battery_charge_power",
+    "sensor.solar_inverter_battery_discharge_power",
+    "sensor.solar_inverter_battery_power_net"
+   ],
+   "tap_action": {
+    "action": "navigate",
+    "navigation_path": "__ENERGY__"
+   },
+   "hold_action": {
+    "action": "more-info"
+   },
+   "style": {
+    "left": "63%",
+    "top": "75%",
+    "width": "25%",
+    "min-width": "86px",
+    "max-width": "168px",
+    "transform": "translate(-50%,-50%)"
+   },
+   "styles": {
+    "card": [
+     {
+      "background": "rgba(12,17,30,0.92)"
+     },
+     {
+      "border": "1px solid #ff68d666"
+     },
+     {
+      "border-radius": "13px"
+     },
+     {
+      "padding": "9px 6px"
+     },
+     {
+      "box-shadow": "0 4px 18px #ff68d622"
+     },
+     {
+      "min-height": "54px"
+     },
+     {
+      "color": "white"
+     }
+    ],
+    "grid": [
+     {
+      "grid-template-areas": "\"n\" \"s\" \"l\""
+     },
+     {
+      "grid-template-columns": "1fr"
+     },
+     {
+      "grid-template-rows": "auto auto auto"
+     },
+     {
+      "row-gap": "2px"
+     }
+    ],
+    "name": [
+     {
+      "color": "#ff68d6"
+     },
+     {
+      "font-size": "11px"
+     },
+     {
+      "font-weight": "700"
+     },
+     {
+      "letter-spacing": "1px"
+     }
+    ],
+    "state": [
+     {
+      "font-size": "clamp(15px,2vw,21px)"
+     },
+     {
+      "font-weight": "700"
+     },
+     {
+      "line-height": "1.2"
+     },
+     {
+      "white-space": "nowrap"
+     }
+    ],
+    "label": [
+     {
+      "color": "#ff68d6"
+     },
+     {
+      "font-size": "clamp(10px,1.2vw,12px)"
+     },
+     {
+      "line-height": "1.25"
+     },
+     {
+      "white-space": "normal"
+     }
+    ]
+   }
+  }
+ ]
+}

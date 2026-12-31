@@ -1,0 +1,8 @@
+# Run "bash demo/start.sh" first: it fills demo/run. Then: docker compose -f demo/docker-compose.yml up
+services:
+  lamplight-demo:
+    image: ghcr.io/home-assistant/home-assistant:2026.12
+    ports:
+      - "127.0.0.1:8123:8123"   # this computer only: the demo opens without a password
+    volumes:
+      - ./run:/config

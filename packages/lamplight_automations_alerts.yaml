@@ -1,0 +1,275 @@
+# Ideas to copy: brownout, rain, battery and vacuum alerts on the tablet and phones.
+automation:
+  - id: lamplight_brownout_alert_people_at_home
+    alias: Brownout alert (people at home)
+    description: 'we might not notice a brownout. Grid voltage at
+      the inverter under 100 V for 1 minute (normal is about 230 V) sends the people at home
+      a message with the battery level and hours left. One more message when the battery
+      falls under 40%, and one when the grid is back. All replace each other on the
+      phone.'
+    triggers:
+    - trigger: numeric_state
+      entity_id: sensor.solar_inverter_a_phase_voltage
+      below: 100
+      for:
+        minutes: 1
+    conditions: []
+    actions:
+    - variables:
+        started: '{{ as_timestamp(now()) - 60 }}'
+        start_soc: '{{ states(''sensor.solar_inverter_battery_soc'') | float(0) }}'
+    - action: script.notify_people_home
+      continue_on_error: true
+      data:
+        level: real
+        title: Brownout
+        message: The grid is down. Battery {{ start_soc | round }}%{% set h = states('sensor.battery_hours_left')
+          | float(-1) %}{{ ', about ' ~ h | round(1) ~ ' hours left. Turn off the ACs
+          to make it last.' if h >= 0 else '.' }}
+        data:
+          tag: brownout
+          group: house
+    - action: script.turn_on
+      continue_on_error: true
+      target:
+        entity_id: script.tablet_announce
+      data:
+        variables:
+          kind: alert
+          title: Brownout
+          message: The grid is down. Battery {{ start_soc | round }}%. Turn off the
+            ACs to make it last.
+          seconds: 30
+          anytime: true
+    - wait_template: '{{ states(''sensor.solar_inverter_a_phase_voltage'') | float(0)
+        > 180 or (start_soc >= 40 and states(''sensor.solar_inverter_battery_soc'') |
+        float(100) < 40) }}'
+      note: Grid back, or battery low.
+    - if:
+      - condition: not
+        conditions:
+        - condition: numeric_state
+          entity_id: sensor.solar_inverter_a_phase_voltage
+          above: 180
+      then:
+      - action: script.notify_people_home
+        continue_on_error: true
+        data:
+          level: real
+          title: 'Brownout: battery low'
+          message: Battery {{ states('sensor.solar_inverter_battery_soc') | float(0)
+            | round }}% and the grid is still down. It may stop at {{ states('sensor.solar_inverter_off_grid_overdischarge_soc')
+            | float(30) | round }}%.
+          data:
+            tag: brownout
+            group: house
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.tablet_announce
+        data:
+          variables:
+            kind: alert
+            title: Battery low
+            icon: "\U0001FAAB"
+            message: Battery {{ states('sensor.solar_inverter_battery_soc') | float(0)
+              | round }}% and the grid is still down.
+            seconds: 30
+            anytime: true
+      - wait_template: '{{ states(''sensor.solar_inverter_a_phase_voltage'') | float(0)
+          > 180 }}'
+    - action: script.notify_people_home
+      continue_on_error: true
+      data:
+        level: normal
+        title: Power is back
+        message: '{% set m = ((as_timestamp(now()) - started) / 60) | round | int %}The
+          grid was down for {{ (m // 60) ~ '' h '' ~ (m % 60) ~ '' min'' if m >= 60
+          else m ~ '' min'' }}. Battery {{ states(''sensor.solar_inverter_battery_soc'')
+          | float(0) | round }}%.'
+        data:
+          tag: brownout
+          group: house
+    - action: script.turn_on
+      continue_on_error: true
+      target:
+        entity_id: script.tablet_announce
+      data:
+        variables:
+          kind: happy
+          title: Power is back
+          icon: "\U0001F4A1"
+          message: Battery {{ states('sensor.solar_inverter_battery_soc') | float(0)
+            | round }}%.
+          seconds: 30
+          anytime: false
+    mode: single
+    max_exceeded: silent
+
+  - id: lamplight_tablet_alert_rain_soon
+    alias: Tablet alert - rain soon
+    description: 'full-screen on the door tablet when rain is forecast
+      for the coming hour and it is dry now (bring the laundry in). At most once every
+      3 hours, 7 AM - 10 PM (script rule).'
+    triggers:
+    - trigger: time_pattern
+      minutes: /15
+    conditions:
+    - condition: template
+      value_template: "{% set wet_now = states('weather.forecast_home') in ['rainy',
+        'pouring', 'lightning-rainy'] %} {% set H = (state_attr('sensor.weather_forecast',
+        'hourly') or [])\n     | selectattr('datetime', 'gt', utcnow().isoformat())
+        | list %}\n{% set n = H[0] if H else {} %} {{ not wet_now and n and (n.get('precipitation',
+        0) | float(0) >= 0.5\n   or n.get('condition') in ['pouring', 'lightning-rainy'])
+        }}"
+    - condition: template
+      value_template: '{{ this.attributes.last_triggered is none or now() - this.attributes.last_triggered
+        > timedelta(hours=3) }}'
+    actions:
+    - action: script.turn_on
+      continue_on_error: true
+      target:
+        entity_id: script.tablet_announce
+      data:
+        variables:
+          kind: warn
+          title: Rain soon
+          icon: "\U0001F327️"
+          message: Bring the laundry in and close the windows.
+          seconds: 30
+          anytime: false
+    - condition: time
+      after: 07:00:00
+      before: '22:00:00'
+    - action: script.notify_people_home
+      continue_on_error: true
+      data:
+        level: real
+        title: "\U0001F327️ Rain soon"
+        message: Bring the laundry in and close the windows.
+        data:
+          tag: rain_soon
+          group: house
+          clickAction: /DASH/home
+          url: /DASH/home
+    mode: single
+
+  - id: lamplight_tablet_alert_battery_may_run_out_tonight
+    alias: Tablet alert - battery may run out tonight
+    description: 'in the evening, if the battery is expected to run
+      low before the sun is back (sensor.battery_runs_out), say so on the door tablet
+      once a night.'
+    triggers:
+    - trigger: time_pattern
+      minutes: /30
+    - trigger: state
+      entity_id: sensor.battery_runs_out
+    conditions:
+    - condition: time
+      after: '18:00:00'
+      before: '22:00:00'
+    - condition: template
+      value_template: '{% set t = states(''sensor.battery_runs_out'') | as_datetime(none)
+        %} {{ t is not none and now() < t < today_at(''07:00'') + timedelta(days=1)
+        }}'
+    - condition: template
+      value_template: '{{ this.attributes.last_triggered is none or now() - this.attributes.last_triggered
+        > timedelta(hours=12) }}'
+    actions:
+    - action: script.turn_on
+      continue_on_error: true
+      target:
+        entity_id: script.tablet_announce
+      data:
+        variables:
+          kind: warn
+          title: Battery may run out
+          icon: "\U0001FAAB"
+          message: Around {{ (states('sensor.battery_runs_out') | as_datetime | as_local).strftime('%-I
+            %p') }}. Please watch your electricity use.
+          seconds: 30
+          anytime: false
+    - action: script.notify_people_home
+      continue_on_error: true
+      data:
+        level: quiet
+        title: "\U0001FAAB Battery may run out"
+        message: Around {{ (states('sensor.battery_runs_out') | as_datetime | as_local).strftime('%-I
+          %p') }}. Please watch your electricity use.
+        data:
+          tag: battery_runs_out
+          group: house
+          clickAction: /DASH/energy
+          url: /DASH/energy
+    mode: single
+
+  - id: lamplight_tablet_alert_battery_full_free_solar_power
+    alias: Tablet alert - battery full, free solar power
+    description: 'when the battery is full and the sun is strong,
+      tell the house on the door tablet to use the free power (laundry, ironing, AC).
+      Once a day.'
+    triggers:
+    - trigger: numeric_state
+      entity_id: sensor.solar_inverter_battery_soc
+      above: 97
+      for: 00:05:00
+    - trigger: time_pattern
+      minutes: /30
+    conditions:
+    - condition: time
+      after: 08:00:00
+      before: '15:00:00'
+    - condition: numeric_state
+      entity_id: sensor.solar_inverter_battery_soc
+      above: 97
+    - condition: numeric_state
+      entity_id: sensor.solar_inverter_total_pv_power
+      above: 1500
+    - condition: template
+      value_template: '{{ this.attributes.last_triggered is none or as_local(this.attributes.last_triggered).date()
+        != now().date() }}'
+    actions:
+    - action: script.turn_on
+      continue_on_error: true
+      target:
+        entity_id: script.tablet_announce
+      data:
+        variables:
+          kind: happy
+          title: Free solar power
+          icon: ☀️
+          message: Battery is full. Good time for laundry, ironing or the AC.
+          seconds: 30
+          anytime: false
+    mode: single
+
+  - id: lamplight_tablet_alert_vacuum_needs_help
+    alias: Tablet alert - vacuum needs help
+    description: 'the robot vacuum reports a problem (stuck, brush
+      jammed, bin missing...) for 1 minute: say it on the door tablet. Not for low battery
+      (it goes home by itself) or for finishing.'
+    triggers:
+    - trigger: state
+      entity_id: sensor.robot_vacuum_vacuum_error
+      not_to:
+      - none
+      - unknown
+      - unavailable
+      - low_battery
+      for: 00:01:00
+    conditions: []
+    actions:
+    - action: script.turn_on
+      continue_on_error: true
+      target:
+        entity_id: script.tablet_announce
+      data:
+        variables:
+          kind: warn
+          title: Vacuum needs help
+          icon: "\U0001F9F9"
+          message: '{{ states(''sensor.robot_vacuum_vacuum_error'')
+            | replace(''_'', '' '') | capitalize }}.'
+          seconds: 30
+          anytime: false
+    mode: single

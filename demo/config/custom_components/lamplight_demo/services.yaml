@@ -1,0 +1,19 @@
+look:
+  name: Set the look of the demo house
+  description: Pick the time of day and the weather. "auto" follows this computer's clock.
+  fields:
+    time:
+      example: day
+      selector:
+        select:
+          options: [auto, morning, day, dusk, night]
+    weather:
+      example: sunny
+      selector:
+        select:
+          options: [sunny, partlycloudy, cloudy, rainy, pouring, lightning-rainy, clear-night]
+    clock:
+      description: Also move the made-up times (sunset, last seen) to that hour. For screenshots.
+      example: false
+      selector:
+        boolean:

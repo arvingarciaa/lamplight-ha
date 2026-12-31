@@ -1,0 +1,10 @@
+dashboards/out/
+dashboards/data/house_maps.json
+demo/run/
+__pycache__/
+*.pyc
+secrets.yaml
+.env
+*.db
+*.log
+.storage/

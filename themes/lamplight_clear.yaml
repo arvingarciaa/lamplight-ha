@@ -1,0 +1,7 @@
+# Card with no box at all: the blended house on the tablet uses it, so no frame shows while the page loads
+Lamplight Clear:
+  ha-card-background: transparent
+  ha-card-border-width: 0px
+  ha-card-border-radius: 0px
+  ha-card-box-shadow: none
+  ha-card-backdrop-filter: none

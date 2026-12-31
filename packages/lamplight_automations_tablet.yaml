@@ -1,0 +1,69 @@
+# Wall tablet: show the doorbell full screen when it rings. Needs Fully Kiosk Browser.
+automation:
+  - id: lamplight_turn_on_wall_tablet_on_doorbell
+    alias: Turn on Wall Tablet on Doorbell
+    description: Wake the Wall Tablet, show the live doorbell full screen, then return
+      to the home dashboard.
+    triggers:
+    - trigger: state
+      entity_id: binary_sensor.doorbell_visitor
+      to: 'on'
+      not_from:
+      - unavailable
+      - unknown
+    conditions: []
+    actions:
+    - event: lamplight_announce
+      event_data:
+        id: idle
+    - target:
+        entity_id: switch.wall_tablet_screen
+      action: switch.turn_on
+    - target:
+        entity_id: button.wall_tablet_bring_to_foreground
+      action: button.press
+    - action: script.tablet_go
+      data:
+        path: /ll-tablet/doorbell
+      continue_on_error: true
+    - action: media_player.volume_set
+      target:
+        entity_id: media_player.wall_tablet
+      data:
+        volume_level: 0.7
+      continue_on_error: true
+    - repeat:
+        sequence:
+        - action: button.press
+          target:
+            entity_id: button.wall_tablet_trigger_motion_activity
+          continue_on_error: true
+        - action: media_player.play_media
+          target:
+            entity_id: media_player.wall_tablet
+          data:
+            media_content_id: http://homeassistant.local:8123/local/lamplight/sounds/doorbell.wav
+            media_content_type: music
+          continue_on_error: true
+        - wait_for_trigger:
+          - trigger: event
+            event_type: lamplight_doorbell_close
+          timeout: 6
+        until: '{{ wait.trigger is not none or repeat.index >= 2 }}'
+      note: chime twice, 6 s apart, then stop by itself; a tap stops it sooner
+    - action: button.press
+      target:
+        entity_id: button.wall_tablet_trigger_motion_activity
+      continue_on_error: true
+      note: keeps the screensaver (15 s) away until the page goes Home
+    - delay: 00:00:08
+    - action: button.press
+      target:
+        entity_id: button.wall_tablet_trigger_motion_activity
+      continue_on_error: true
+    - delay: 00:00:12
+    - action: script.tablet_go
+      data:
+        path: /ll-tablet/home
+      continue_on_error: true
+    mode: restart

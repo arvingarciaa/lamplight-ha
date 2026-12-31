@@ -1,0 +1,2090 @@
+script:
+  alex_room_set_lights:
+    alias: Alex Room - Set Lights
+    icon: mdi:lightbulb-group
+    description: Sets Alex bedroom lights and both lamps (big lamp at 100%, relax 40%, dim 30% = only the lamps; small lamp 2700 K at 60% of the big lamp's level, 40% dimmer because it looks brighter) to a preset. Sends only what needs
+      to change, one switch at a time. Inside the room only, not the outside downlights
+      on Big Lights l2.
+    mode: restart
+    fields:
+      preset:
+        name: Preset
+        required: true
+        default: relax
+        selector:
+          select:
+            options:
+            - bright
+            - relax
+            - main
+            - dim
+            - 'off'
+    sequence:
+    - variables:
+        want: "{% set p = {\n  'bright': {'s': 'ON', 'b': ['ON', 'ON', 'ON'], 'p': 'ON'},\n
+          \ 'relax':  {'s': 'ON', 'b': ['OFF', 'OFF', 'OFF'], 'p': 'ON'},\n  'main':
+          \  {'s': 'ON', 'b': ['ON', 'OFF', 'OFF'], 'p': 'ON'},\n  'dim':    {'s': 'OFF', 'b': ['OFF', 'OFF', 'OFF'], 'p': 'ON'},\n  'off':    {'s': 'OFF',
+          'b': ['OFF', 'OFF', 'OFF'], 'p': 'OFF'}}[preset] %}\n{{ [\n  {'topic': 'zigbee2mqtt/Alex
+          Bedroom Small Lights/set', 'gangs': [\n    ['state_l1', 'switch.alex_bedroom_small_lights_l1',
+          p.s],\n    ['state_l2', 'switch.alex_bedroom_small_lights_l2', p.s],\n    ['state_l3',
+          'switch.alex_bedroom_small_lights_l3', p.s]]},\n  {'topic': 'zigbee2mqtt/Alex
+          Bedroom Big Lights/set', 'gangs': [\n    ['state_l1', 'switch.alex_bedroom_big_light',
+          p.b[0]],\n    ['state_l3',
+          'switch.alex_bedroom_cabinet_light', p.b[2]]]}\n] }}"
+    - variables:
+        lamp_pct: '{{ 0 if preset == ''off'' else {''relax'': 40, ''dim'': 30}.get(preset, 100) }}'
+    - if:
+      - condition: template
+        value_template: '{{ lamp_pct == 0 }}'
+      then:
+      - action: light.turn_off
+        target:
+          entity_id:
+          - light.alex_bedroom_big_lamp
+          - light.alex_bedroom_small_lamp
+        continue_on_error: true
+      else:
+      - action: light.turn_on
+        target:
+          entity_id: light.alex_bedroom_big_lamp
+        data:
+          brightness_pct: '{{ lamp_pct }}'
+          transition: 2
+        continue_on_error: true
+      - action: light.turn_on
+        target:
+          entity_id: light.alex_bedroom_small_lamp
+        data:
+          brightness_pct: '{{ (lamp_pct * 0.6) | round(0) | int }}'
+          color_temp_kelvin: 2700
+        continue_on_error: true
+    - repeat:
+        for_each: '{{ want }}'
+        sequence:
+        - variables:
+            payload: '{% set ns = namespace(l=[]) %}
+
+              {% for g in repeat.item.gangs %}{% if not is_state(g[1], g[2] | lower)
+              %}{% set ns.l = ns.l + [[g[0], g[2]]] %}{% endif %}{% endfor %}
+
+              {{ dict(ns.l) }}'
+        - if:
+          - condition: template
+            value_template: '{{ payload | length > 0 }}'
+          then:
+          - action: mqtt.publish
+            data:
+              topic: '{{ repeat.item.topic }}'
+              payload: '{{ payload | to_json }}'
+          - delay:
+              milliseconds: 300
+  alex_room_relax:
+    alias: Alex Room - Relax
+    icon: mdi:sofa-outline
+    description: Small lights and lamp on, big lights off.
+    mode: single
+    sequence:
+    - action: script.alex_room_set_lights
+      data:
+        preset: relax
+  alex_room_bright:
+    alias: Alex Room - Bright
+    icon: mdi:white-balance-sunny
+    description: Every light in the room on.
+    mode: single
+    sequence:
+    - action: script.alex_room_set_lights
+      data:
+        preset: bright
+  alex_room_sleep:
+    alias: Alex Room - Sleep
+    icon: mdi:weather-night
+    description: All lights and the lamp off. The AC will be set to its sleep temperature
+      once the AC remote is set up.
+    mode: single
+    sequence:
+    - action: script.alex_room_set_lights
+      data:
+        preset: 'off'
+  alex_room_all_off:
+    alias: Alex Room - All Off
+    icon: mdi:power-sleep
+    description: All lights, the lamp and the AC off.
+    mode: single
+    sequence:
+    - action: climate.set_hvac_mode
+      target:
+        entity_id: climate.alex_bedroom_ac
+      data:
+        hvac_mode: 'off'
+    - action: script.alex_room_set_lights
+      data:
+        preset: 'off'
+  alex_ac_power:
+    alias: Alex AC - Power
+    icon: mdi:power
+    mode: single
+    description: Turns the Alex bedroom AC off, or on in Cool (the AC entity tracks power
+      itself).
+    sequence:
+    - action: climate.set_hvac_mode
+      target:
+        entity_id: climate.alex_bedroom_ac
+      data:
+        hvac_mode: '{{ ''cool'' if is_state(''climate.alex_bedroom_ac'',
+          ''off'') else ''off'' }}'
+  house_all_lights_off:
+    alias: House - All lights off
+    description: 'Home dashboard "All off" button. Turns off every light labelled Light:
+      indoor. Lights labelled Light: outdoor are turned off only between sunrise and
+      sunset, so entry and night lights stay on after dark.'
+    icon: mdi:lightbulb-group-off
+    mode: single
+    sequence:
+    - alias: Indoor lights off
+      action: homeassistant.turn_off
+      target:
+        label_id: light_indoor
+    - alias: Outdoor lights off only in daytime
+      if:
+      - condition: sun
+        after: sunrise
+        before: sunset
+      then:
+      - action: homeassistant.turn_off
+        target:
+          label_id: light_outdoor
+  alex_ac_resync:
+    alias: Alex AC - Resync
+    icon: mdi:sync
+    mode: single
+    description: Use when the bedroom AC and Home Assistant disagree. Flips HA's record
+      of the AC power without sending anything.
+    sequence:
+    - action: button.press
+      target:
+        entity_id: button.alex_bedroom_ac_fix_power_state
+  zigbee_group_switch:
+    alias: Zigbee group switch
+    description: 'Switches a Zigbee group with ONE command so all its lights change
+      at the same moment (plus any non-group lights in ''others'' at the same time).
+      3 s later each light gets its own command as insurance (no visible effect unless
+      a relay missed the group command). The insurance is skipped when a newer scene
+      was tapped meanwhile, and for any light that was switched again meanwhile. state: on, off or toggle (toggle = off if any light
+      is on, else on).'
+    icon: mdi:lightbulb-group
+    mode: parallel
+    max: 20
+    fields:
+      group:
+        description: Zigbee group switch entity
+        example: switch.1f_dining_lights
+      members:
+        description: The group's member light entities (insurance commands)
+      others:
+        description: Optional non-group lights switched at the same moment
+      state:
+        description: on, off or toggle
+        example: 'on'
+    sequence:
+    - variables:
+        extra: '{{ others | default([]) }}'
+        st: '{% if state in [''on'',''off''] %}{{ state }}{% else %}{{ ''off'' if (expand(members
+          + (others | default([]))) | selectattr(''state'',''eq'',''on'') | list | count)
+          > 0 else ''on'' }}{% endif %}'
+        t0: '{{ now().timestamp() }}'
+    - parallel:
+      - action: switch.turn_{{ st }}
+        target:
+          entity_id: '{{ group }}'
+      - if:
+        - condition: template
+          value_template: '{{ extra | count > 0 }}'
+        then:
+        - action: homeassistant.turn_{{ st }}
+          target:
+            entity_id: '{{ extra }}'
+    - delay:
+        seconds: 3
+    - condition: template
+      value_template: '{{ states.script | selectattr(''entity_id'', ''match'', ''script[.]scene_'')
+        | map(attribute=''attributes.last_triggered'') | select | map(''as_timestamp'')
+        | select(''gt'', t0) | list | count == 0 }}'
+    - variables:
+        again: '{% set ns = namespace(l=[]) %}{% for m in members if states[m] and (is_state(m,
+          st) or as_timestamp(states[m].last_changed) < t0) %}{% set ns.l = ns.l + [m]
+          %}{% endfor %}{{ ns.l }}'
+    - condition: template
+      value_template: '{{ again | count > 0 }}'
+    - action: switch.turn_{{ st }}
+      target:
+        entity_id: '{{ again }}'
+  vacuum_clean_rooms:
+    alias: Vacuum - Clean rooms
+    icon: mdi:robot-vacuum
+    mode: single
+    description: Cleans the given Roborock rooms (segment ids of the map the robot is
+      on) with the current mode, suction and mop settings.
+    fields:
+      rooms:
+        description: Room segment ids
+        example: '[1, 2]'
+      passes:
+        description: Passes per room (1-3)
+        example: '1'
+    sequence:
+    - condition: template
+      value_template: '{{ rooms | count > 0 }}'
+    - action: vacuum.send_command
+      target:
+        entity_id: vacuum.robot_vacuum
+      data:
+        command: app_segment_clean
+        params:
+        - segments: '{{ rooms | map(''int'') | list }}'
+          repeat: '{{ (passes | default(states(''input_select.vacuum_passes''))) | int(1)
+            }}'
+  vacuum_clean_selected:
+    alias: Vacuum - Clean selected rooms
+    icon: mdi:robot-vacuum-variant
+    mode: single
+    description: Cleans the rooms ticked on the tablet Vacuum page (rooms of the map
+      the robot is on), then clears the ticks.
+    sequence:
+    - variables:
+        rooms: '{% set f2 = is_state(''select.robot_vacuum_selected_map'',''2nd
+          Floor'') %}{% set r = [] %}{% if f2 %}{% if is_state(''input_boolean.vacuum_room_2f_master'',''on'')
+          %}{% set r = r + [1] %}{% endif %}{% if is_state(''input_boolean.vacuum_room_2f_emma'',''on'')
+          %}{% set r = r + [2] %}{% endif %}{% if is_state(''input_boolean.vacuum_room_2f_living_room'',''on'')
+          %}{% set r = r + [3] %}{% endif %}{% else %}{% if is_state(''input_boolean.vacuum_room_kitchen'',''on'')
+          %}{% set r = r + [1] %}{% endif %}{% if is_state(''input_boolean.vacuum_room_living_room'',''on'')
+          %}{% set r = r + [2] %}{% endif %}{% if is_state(''input_boolean.vacuum_room_room'',''on'')
+          %}{% set r = r + [3] %}{% endif %}{% endif %}{{ r }}'
+    - condition: template
+      value_template: '{{ rooms | count > 0 }}'
+    - action: script.vacuum_clean_rooms
+      data:
+        rooms: '{{ rooms }}'
+    - action: input_boolean.turn_off
+      target:
+        entity_id:
+        - input_boolean.vacuum_room_kitchen
+        - input_boolean.vacuum_room_living_room
+        - input_boolean.vacuum_room_room
+        - input_boolean.vacuum_room_2f_living_room
+        - input_boolean.vacuum_room_2f_emma
+        - input_boolean.vacuum_room_2f_master
+  scene_welcome:
+    alias: Scene - Guests
+    icon: mdi:home-heart
+    mode: restart
+    description: 'Guests: front porch, foyer, chandelier, dining and kitchen lights
+      on. Router lights switch together via one Zigbee group command, the others at
+      the same time.'
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.scene_welcome
+          members:
+          - switch.1f_dining_switch_1_left
+          - switch.1f_dining_switch_1_right
+          - switch.1f_door_switch_2_left
+          - switch.1f_kitchen_switch_2_left
+          - switch.1f_kitchen_switch_2_right
+          - switch.1f_door_switch_3_left
+          - switch.1f_door_switch_3_right
+          - switch.1f_door_switch_4_right
+          - switch.1f_door_switch_5_center
+          others:
+          - switch.fireplace
+          - switch.1f_dining_switch_2_left
+          - switch.1f_door_switch_4_center
+          - switch.1f_door_switch_2_center
+          - switch.1f_door_switch_2_right
+          state: 'on'
+  scene_dinner:
+    alias: Scene - Dinner
+    icon: mdi:silverware-fork-knife
+    mode: restart
+    description: Chandelier, dining and kitchen lights on. Router lights switch together
+      via one Zigbee group command each.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.scene_dinner
+          members:
+          - switch.1f_dining_switch_1_left
+          - switch.1f_dining_switch_1_right
+          - switch.1f_door_switch_2_left
+          - switch.1f_kitchen_switch_2_left
+          - switch.1f_kitchen_switch_2_right
+          others:
+          - switch.fireplace
+          - switch.1f_dining_switch_2_left
+          state: 'on'
+  scene_night:
+    alias: Scene - Night
+    icon: mdi:weather-night
+    mode: restart
+    description: 'Good night: everything off (bedrooms untouched) except what the night
+      automations keep on all night (outdoor night lights, staircase landing at 5%).
+      Chandelier, string and Christmas lights off.'
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.indoor_lights
+          members:
+          - switch.1f_dining_switch_1_left
+          - switch.1f_dining_switch_1_right
+          - switch.1f_door_switch_2_left
+          - switch.2f_living_switch_1_left
+          - switch.2f_living_switch_1_center
+          - switch.2f_living_switch_2_left
+          - switch.2f_living_switch_2_center
+          - switch.2f_living_switch_2_right
+          - switch.2f_hallway_switch_2_left
+          - switch.2f_hallway_switch_2_right
+          - switch.1f_kitchen_switch_2_left
+          - switch.1f_kitchen_switch_2_right
+          others:
+          - switch.fireplace
+          - switch.1f_dining_switch_2_left
+          - switch.1f_dining_switch_2_right
+          - switch.kitchen_sink_lights
+          state: 'off'
+    - action: switch.turn_off
+      target:
+        entity_id:
+        - switch.1f_door_switch_2_center
+        - switch.1f_door_switch_2_right
+        - switch.1f_door_switch_3_left
+        - switch.1f_door_switch_3_right
+        - switch.1f_door_switch_4_left
+        - switch.1f_door_switch_4_center
+        - switch.1f_door_switch_4_right
+        - switch.1f_door_switch_5_center
+        - switch.1f_door_switch_5_right
+        - switch.2f_master_bedroom_balcony_switch_relay_right
+        - switch.2f_living_switch_1_right
+        - switch.alex_bedroom_window_light
+      continue_on_error: true
+    - action: switch.turn_off
+      target:
+        entity_id:
+        - switch.outdoor_string_lights
+        - switch.porch_lantern
+        - switch.christmas_tree
+      continue_on_error: true
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.outdoor_night_lights
+          members:
+          - switch.1f_door_switch_3_center
+          - switch.1f_door_switch_5_left
+          others:
+          - switch.2f_master_bedroom_balcony_switch_relay_left
+          state: 'on'
+    - action: light.turn_on
+      target:
+        entity_id: light.staircase_landing
+      data:
+        brightness_pct: 5
+        transition: 2
+      continue_on_error: true
+  scene_garden:
+    alias: Scene - Yard
+    icon: mdi:grass
+    mode: restart
+    description: Yard lights only, same as Yard Bright (both flood lights, string lights, yard lamps
+      + steps). Porch lights are not yard lights. Nothing is switched off.
+    sequence:
+    - action: switch.turn_on
+      target:
+        entity_id:
+        - switch.2f_living_switch_1_right
+        - switch.2f_living_switch_1_center
+        - switch.outdoor_string_lights
+        - switch.1f_door_switch_5_right
+      continue_on_error: true
+  scene_all_off:
+    alias: Scene - All off
+    icon: mdi:lightbulb-group-off
+    mode: restart
+    description: Every indoor light off incl. Alex room, but never the stairs; outdoor lights off only between
+      sunrise and sunset. Router lights switch together via one Zigbee group command
+      each.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.indoor_lights
+          members:
+          - switch.1f_dining_switch_1_left
+          - switch.1f_dining_switch_1_right
+          - switch.1f_door_switch_2_left
+          - switch.2f_living_switch_1_left
+          - switch.2f_living_switch_1_center
+          - switch.2f_living_switch_2_left
+          - switch.2f_living_switch_2_center
+          - switch.2f_living_switch_2_right
+          - switch.2f_hallway_switch_2_left
+          - switch.2f_hallway_switch_2_right
+          - switch.1f_kitchen_switch_2_left
+          - switch.1f_kitchen_switch_2_right
+          others:
+          - switch.fireplace
+          - switch.1f_dining_switch_2_left
+          - switch.1f_dining_switch_2_right
+          - switch.kitchen_sink_lights
+          - switch.1f_door_switch_2_center
+          - switch.1f_door_switch_2_right
+          - switch.1f_door_switch_4_center
+          state: 'off'
+    - action: script.turn_on
+      target:
+        entity_id: script.alex_room_set_lights
+      data:
+        variables:
+          preset: 'off'
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.2f_emma_lights
+          members:
+          - switch.2f_emma_switch_2_relay_left
+          - switch.2f_emma_switch_2_relay_right
+          - switch.2f_emma_switch_3_relay_left
+          - switch.2f_emma_switch_3_relay_right
+          others: []
+          state: 'off'
+    - action: light.turn_off
+      target:
+        entity_id: light.emma_bedroom_big_lamp
+      continue_on_error: true
+    - if:
+      - condition: sun
+        after: sunrise
+        before: sunset
+      then:
+      - action: script.turn_on
+        target:
+          entity_id: script.zigbee_group_switch
+        data:
+          variables:
+            group: switch.outdoor_lights
+            members:
+            - switch.1f_door_switch_2_center
+            - switch.1f_door_switch_2_right
+            - switch.1f_door_switch_3_left
+            - switch.1f_door_switch_3_center
+            - switch.1f_door_switch_3_right
+            - switch.1f_door_switch_4_left
+            - switch.1f_door_switch_4_center
+            - switch.1f_door_switch_4_right
+            - switch.1f_door_switch_5_left
+            - switch.1f_door_switch_5_center
+            - switch.1f_door_switch_5_right
+            - switch.2f_living_switch_1_right
+            others:
+            - switch.2f_master_bedroom_balcony_switch_relay_left
+            - switch.2f_master_bedroom_balcony_switch_relay_right
+            - switch.outdoor_string_lights
+            - switch.alex_bedroom_window_light
+            state: 'off'
+  scene_alex_bright:
+    alias: Scene - Alex Bright
+    icon: mdi:brightness-7
+    mode: restart
+    description: Alex bedroom bright preset. Router lights switch together via one Zigbee
+      group command each.
+    sequence:
+    - action: script.alex_room_set_lights
+      data:
+        preset: bright
+  scene_alex_relax:
+    alias: Scene - Alex Relax
+    icon: mdi:sofa-single
+    mode: restart
+    description: Alex bedroom relax preset. Router lights switch together via one Zigbee
+      group command each.
+    sequence:
+    - action: script.alex_room_set_lights
+      data:
+        preset: relax
+  scene_alex_dim:
+    alias: Scene - Alex Dim
+    icon: mdi:lamp
+    mode: restart
+    description: Alex bedroom dim preset - only the two lamps on at 30%, every other light off.
+    sequence:
+    - action: script.alex_room_set_lights
+      data:
+        preset: dim
+  scene_alex_off:
+    alias: Scene - Alex Off
+    icon: mdi:power
+    mode: restart
+    description: Alex bedroom all off. Router lights switch together via one Zigbee group
+      command each.
+    sequence:
+    - action: script.alex_room_set_lights
+      data:
+        preset: 'off'
+  vacuum_clean_smart:
+    alias: Vacuum - Clean (Lamplight)
+    icon: mdi:robot-vacuum
+    mode: single
+    max_exceeded: silent
+    description: 'Lamplight Clean button (phases 1-3). The dashboard only
+      changes local helpers; this script is the one place that talks to the robot. Resumes
+      a paused clean. Otherwise: checks the robot, refuses a 2nd-floor clean while docked
+      (the dock is downstairs), switches the robot''s map only if it differs and waits
+      for the robot to confirm, sends mode/suction/mop only where they differ, then
+      cleans the ticked rooms of the chosen floor or the whole floor, with the chosen
+      passes, and waits for the robot to start. Shows each step in input_text.vacuum_job.
+      Room ids from roborock.get_maps: 1F 1 Kitchen, 2 Living room, 3 Room (Alex''s);
+      2F 1 Master bedroom, 2 Emma''s Room, 3 Room (living).'
+    sequence:
+    - if: '{{ via_routine is not defined }}'
+      then:
+      - event: lamplight_vacuum_runner
+        event_data:
+          person: '{{ states.person | selectattr(''attributes.user_id'', ''eq'', context.user_id)
+            | map(attribute=''entity_id'') | first | default(''none'') }}'
+          routine: ''
+    - variables:
+        vac: vacuum.robot_vacuum
+        map_sel: select.robot_vacuum_selected_map
+        mode_sel: select.robot_vacuum_cleaning_mode
+        mop_sel: select.robot_vacuum_mop_intensity
+        floor: '{{ states(''input_select.vacuum_floor'') }}'
+        passes: '{{ states(''input_select.vacuum_passes'') | int(1) }}'
+        want_mode: '{{ states(''input_select.vacuum_mode'') }}'
+        want_fan: '{{ states(''input_select.vacuum_suction'') }}'
+        want_mop: '{{ states(''input_select.vacuum_mop'') }}'
+        busy:
+        - cleaning
+        - returning
+        - segment_cleaning
+        - zoned_cleaning
+        - spot_cleaning
+        - going_to_target
+        rooms_by_floor:
+          1st Floor:
+            input_boolean.vacuum_room_kitchen: 1
+            input_boolean.vacuum_room_living_room: 2
+            input_boolean.vacuum_room_room: 3
+          2nd Floor:
+            input_boolean.vacuum_room_2f_master: 1
+            input_boolean.vacuum_room_2f_emma: 2
+            input_boolean.vacuum_room_2f_living_room: 3
+    - if:
+      - condition: state
+        entity_id: vacuum.robot_vacuum
+        state: paused
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.vacuum_job
+        data:
+          value: ''
+      - action: vacuum.start
+        target:
+          entity_id: '{{ vac }}'
+      - stop: Resumed the paused clean.
+    - variables:
+        problem: '{% if states(vac) in [''unavailable'', ''unknown''] %}Robot is offline
+          {% elif states(vac) == ''error'' %}Robot needs help: check it first {% elif
+          states(vac) in busy %}Robot is busy. Pause or dock it first {% elif floor
+          not in rooms_by_floor %}Pick a floor first {% elif floor == ''2nd Floor''
+          and states(vac) in [''docked'', ''charging''] %}Robot is on its dock. Carry
+          it upstairs first {% endif %}'
+    - if:
+      - condition: template
+        value_template: '{{ problem | trim != '''' }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.vacuum_job
+        data:
+          value: '{{ problem | trim }}'
+      - stop: '{{ problem | trim }}'
+        error: true
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.vacuum_job
+      data:
+        value: Preparing robot…
+    - if:
+      - condition: template
+        value_template: '{{ states(map_sel) != floor }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.vacuum_job
+        data:
+          value: Switching to {{ floor }}…
+      - action: select.select_option
+        target:
+          entity_id: '{{ map_sel }}'
+        data:
+          option: '{{ floor }}'
+        continue_on_error: true
+      - wait_template: '{{ is_state(map_sel, floor) }}'
+        timeout: 00:01:00
+      - if:
+        - condition: template
+          value_template: '{{ not is_state(map_sel, floor) }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.vacuum_job
+          data:
+            value: Could not switch to {{ floor }}. Try again
+        - stop: Map switch not confirmed.
+          error: true
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.vacuum_job
+      data:
+        value: Applying settings…
+    - if:
+      - condition: template
+        value_template: '{{ want_mode in [''vacuum'', ''vac_and_mop'', ''mop''] and
+          states(mode_sel) != want_mode }}'
+      then:
+      - action: select.select_option
+        target:
+          entity_id: '{{ mode_sel }}'
+        data:
+          option: '{{ want_mode }}'
+        continue_on_error: true
+    - if:
+      - condition: template
+        value_template: '{{ want_fan in [''quiet'', ''balanced'', ''turbo'', ''max'']
+          and state_attr(vac, ''fan_speed'') != want_fan }}'
+      then:
+      - action: vacuum.set_fan_speed
+        target:
+          entity_id: '{{ vac }}'
+        data:
+          fan_speed: '{{ want_fan }}'
+        continue_on_error: true
+    - if:
+      - condition: template
+        value_template: '{{ want_mode != ''vacuum'' and want_mop in [''low'', ''medium'',
+          ''high''] and states(mop_sel) != want_mop }}'
+      then:
+      - action: select.select_option
+        target:
+          entity_id: '{{ mop_sel }}'
+        data:
+          option: '{{ want_mop }}'
+        continue_on_error: true
+    - variables:
+        ids: '{% set ns = namespace(r=[]) %}{% for b, i in rooms_by_floor[floor].items()
+          if is_state(b, ''on'') %}{% set ns.r = ns.r + [i] %}{% endfor %}{{ ns.r }}'
+        all_ids: '{{ rooms_by_floor[floor].values() | list }}'
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.vacuum_job
+      data:
+        value: Starting…
+    - choose:
+      - conditions: '{{ ids | count > 0 or passes > 1 }}'
+        sequence:
+        - action: vacuum.send_command
+          target:
+            entity_id: '{{ vac }}'
+          data:
+            command: app_segment_clean
+            params:
+            - segments: '{{ ids if ids | count > 0 else all_ids }}'
+              repeat: '{{ passes }}'
+      default:
+      - action: vacuum.start
+        target:
+          entity_id: '{{ vac }}'
+    - wait_template: '{{ states(vac) in busy }}'
+      timeout: 00:01:00
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.vacuum_job
+      data:
+        value: '{{ '''' if states(vac) in busy else ''Robot did not start. Check it''
+          }}'
+    - action: input_boolean.turn_off
+      target:
+        entity_id: '{{ rooms_by_floor[floor].keys() | list }}'
+  vacuum_pause_lamplight:
+    alias: Vacuum - Pause (Lamplight)
+    icon: mdi:pause
+    mode: single
+    description: Cancels a clean that is still being prepared, then pauses the robot.
+    sequence:
+    - action: script.turn_off
+      target:
+        entity_id: script.vacuum_clean_smart
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.vacuum_job
+      data:
+        value: ''
+    - action: vacuum.pause
+      target:
+        entity_id: vacuum.robot_vacuum
+  vacuum_dock_lamplight:
+    alias: Vacuum - Dock (Lamplight)
+    icon: mdi:home-import-outline
+    mode: single
+    description: Cancels a clean that is still being prepared, then sends the robot
+      to its dock. On the 2nd floor the dock is not reachable, so it pauses instead
+      and says so.
+    sequence:
+    - action: script.turn_off
+      target:
+        entity_id: script.vacuum_clean_smart
+    - if:
+      - condition: state
+        entity_id: select.robot_vacuum_selected_map
+        state: 2nd Floor
+      then:
+      - action: vacuum.pause
+        target:
+          entity_id: vacuum.robot_vacuum
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.vacuum_job
+        data:
+          value: Paused. The dock is downstairs, so carry the robot down
+      else:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.vacuum_job
+        data:
+          value: ''
+      - action: vacuum.return_to_base
+        target:
+          entity_id: vacuum.robot_vacuum
+  vacuum_routine:
+    alias: Vacuum - Routine (Lamplight)
+    icon: mdi:playlist-play
+    mode: single
+    max_exceeded: silent
+    description: Lamplight routine tiles. Fills in the Vacuum page settings
+      for the routine (floor, rooms, mode, suction, mop, passes), then runs script.vacuum_clean_smart,
+      which does every robot check (floor, map, upstairs rule). Whole-floor routines
+      use the floor picked on the page.
+    fields:
+      routine:
+        description: full, meals, deep or sweep
+        example: deep
+        required: true
+        selector:
+          select:
+            options:
+            - full
+            - meals
+            - deep
+            - sweep
+    sequence:
+    - event: lamplight_vacuum_runner
+      event_data:
+        person: '{{ states.person | selectattr(''attributes.user_id'', ''eq'', context.user_id)
+          | map(attribute=''entity_id'') | first | default(''none'') }}'
+        routine: '{{ routine }}'
+    - variables:
+        presets:
+          full:
+            mode: vac_and_mop
+            fan: balanced
+            mop: medium
+            passes: '1'
+          meals:
+            mode: vacuum
+            fan: turbo
+            mop: low
+            passes: '1'
+            floor: 1st Floor
+            rooms:
+            - input_boolean.vacuum_room_kitchen
+            - input_boolean.vacuum_room_living_room
+          deep:
+            mode: vac_and_mop
+            fan: max
+            mop: high
+            passes: '2'
+          sweep:
+            mode: vacuum
+            fan: max
+            mop: low
+            passes: '2'
+        p: '{{ presets[routine] }}'
+        all_rooms:
+        - input_boolean.vacuum_room_kitchen
+        - input_boolean.vacuum_room_living_room
+        - input_boolean.vacuum_room_room
+        - input_boolean.vacuum_room_2f_master
+        - input_boolean.vacuum_room_2f_emma
+        - input_boolean.vacuum_room_2f_living_room
+    - if: '{{ p.floor is defined }}'
+      then:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.vacuum_floor
+        data:
+          option: '{{ p.floor }}'
+    - action: input_boolean.turn_off
+      target:
+        entity_id: '{{ all_rooms }}'
+    - if: '{{ p.rooms is defined }}'
+      then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: '{{ p.rooms }}'
+    - action: input_select.select_option
+      target:
+        entity_id: input_select.vacuum_mode
+      data:
+        option: '{{ p.mode }}'
+    - action: input_select.select_option
+      target:
+        entity_id: input_select.vacuum_suction
+      data:
+        option: '{{ p.fan }}'
+    - action: input_select.select_option
+      target:
+        entity_id: input_select.vacuum_mop
+      data:
+        option: '{{ p.mop }}'
+    - action: input_select.select_option
+      target:
+        entity_id: input_select.vacuum_passes
+      data:
+        option: '{{ p.passes }}'
+    - delay:
+        milliseconds: 300
+    - action: script.turn_on
+      target:
+        entity_id: script.vacuum_clean_smart
+      data:
+        variables:
+          via_routine: true
+  vacuum_stop_lamplight:
+    alias: Vacuum - Stop (Lamplight)
+    icon: mdi:stop
+    mode: single
+    description: Cancels a clean that is still being prepared, then ends the clean.
+      The robot stays where it is.
+    sequence:
+    - action: script.turn_off
+      target:
+        entity_id: script.vacuum_clean_smart
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.vacuum_job
+      data:
+        value: ''
+    - action: vacuum.stop
+      target:
+        entity_id: vacuum.robot_vacuum
+  notify_phone:
+    alias: Notify one phone
+    description: 'the one place for phone alert levels. loud = alarm sound
+      through silent, emergencies only. real = needs someone to act: sound, strong vibration,
+      pop-up. normal = sound, 2 short vibrations, pop-up. quiet = shows only. Android fixes
+      a channel''s settings when it is first used: to change a level, also give it a new
+      channel name.'
+    icon: mdi:cellphone-message
+    mode: parallel
+    max: 30
+    fields:
+      app:
+        description: Notify action name, for example mobile_app_alex_phone
+        required: true
+        selector:
+          text:
+      level:
+        description: loud, real, normal or quiet
+        default: normal
+        selector:
+          select:
+            options: [loud, real, normal, quiet]
+      title:
+        selector:
+          text:
+      message:
+        description: Message, or clear_notification
+        required: true
+        selector:
+          text:
+      data:
+        description: Notification data (tag, clickAction, image...)
+        selector:
+          object:
+    sequence:
+    - variables:
+        levels:
+          loud:
+            channel: alarm_stream
+            importance: high
+            priority: high
+            ttl: 0
+            vibrationPattern: 0, 1000, 300, 1000, 300, 1000, 300, 1000, 300, 1000
+            push:
+              sound:
+                name: default
+                critical: 1
+                volume: 1.0
+          real:
+            channel: House alerts
+            importance: high
+            priority: high
+            ttl: 0
+            vibrationPattern: 0, 700, 250, 700, 250, 700
+            push:
+              interruption-level: time-sensitive
+          normal:
+            channel: House updates
+            importance: high
+            priority: high
+            ttl: 0
+            vibrationPattern: 0, 250, 200, 250
+          quiet:
+            channel: House quiet
+            importance: low
+            push:
+              sound: none
+              interruption-level: passive
+    - action: notify.{{ app }}
+      data:
+        title: '{{ title | default('''') }}'
+        message: '{{ message }}'
+        data: '{{ (data | default({}, true)) if message == ''clear_notification'' else
+          dict(data | default({}, true), **levels.get(level | default(''normal''), levels.normal)) }}'
+  notify_people_home:
+    alias: Notify people at home
+    description: 'house notifications go only to people who are in
+      the house. Phones that are away get nothing (an older message with the same tag
+      is quietly removed). A phone whose location is unknown counts as home. empty_house_all:
+      true = when nobody is home, send to everyone (doors and gate). Write DASH in data
+      for that person''s dashboard.'
+    icon: mdi:home-account
+    mode: parallel
+    max: 10
+    fields:
+      title:
+        description: Title
+        selector:
+          text:
+      message:
+        description: Message, or clear_notification
+        required: true
+        selector:
+          text:
+      data:
+        description: Notification data; must have a tag
+        required: true
+        selector:
+          object:
+      level:
+        description: loud, real, normal or quiet (see script.notify_phone)
+        default: normal
+        selector:
+          select:
+            options: [loud, real, normal, quiet]
+      empty_house_all:
+        description: Send to everyone when nobody is home
+        default: false
+        selector:
+          boolean:
+    sequence:
+    - variables:
+        phones:
+        - person: person.alex
+          app: mobile_app_alex_phone
+          dash: ll-alex
+        - person: person.mom
+          app: mobile_app_mom_phone
+          dash: ll-mom
+        - person: person.dad
+          app: mobile_app_dad_phone
+          dash: ll-dad
+        - person: person.emma
+          app: mobile_app_emma_phone
+          dash: ll-emma
+        home_apps: '{% set ns = namespace(a=[]) %}{% for p in phones if states(p.person)
+          in [''home'', ''unknown'', ''unavailable''] %}{% set ns.a = ns.a + [p.app]
+          %}{% endfor %}{{ ns.a if ns.a or not (empty_house_all | default(false)) else
+          phones | map(attribute=''app'') | list }}'
+    - repeat:
+        for_each: '{{ phones }}'
+        sequence:
+        - action: script.notify_phone
+          continue_on_error: true
+          data:
+            app: '{{ repeat.item.app }}'
+            level: '{{ level | default(''normal'') }}'
+            title: '{{ title | default('''') if repeat.item.app in home_apps else ''''
+              }}'
+            message: '{{ message if repeat.item.app in home_apps else ''clear_notification''
+              }}'
+            data: '{{ (data | to_json | replace(''DASH'', repeat.item.dash) | from_json)
+              if repeat.item.app in home_apps else {''tag'': data.tag} }}'
+  lamplight_scene:
+    alias: Lamplight - Scene button
+    icon: mdi:palette
+    description: 'Every Lamplight scene button calls this. First tap saves the touched
+      lights, runs the scene and stays busy until the lights match (and the 3 s group
+      insurance is over); taps while busy are ignored. A tap within 10 s after that
+      undoes it: only lights still as the scene left them go back, one at a time. The newest tap wins: a scene that shares lights with an older one
+      ends it, stops its leftover steps and closes its undo; scenes in other rooms are
+      left alone.'
+    mode: parallel
+    max: 20
+    fields:
+      key:
+        description: Scene key
+        example: welcome
+      script:
+        description: The scene script
+        example: script.scene_welcome
+      ids:
+        description: JSON list of the lights the scene touches
+      on_ids:
+        description: JSON list of lights that must be on when done
+      off_ids:
+        description: JSON list of lights that must be off when done
+      settle:
+        description: Seconds to stay busy at least (group insurance)
+        example: 3.5
+      day_off:
+        description: JSON list of lights that must be off while the sun is up
+      not_all_on:
+        description: JSON list; the scene does not count as on when all of these are
+          on (Dinner vs Welcome)
+    sequence:
+    - variables:
+        L_ids: '{{ ids | from_json if ids is string else ids }}'
+        L_on: '{{ on_ids | from_json if on_ids is string else (on_ids or []) }}'
+        L_off: '{{ (off_ids | from_json if off_ids is string else (off_ids or [])) +
+          ((day_off | default(''[]'') | from_json) if is_state(''sun.sun'', ''above_horizon'')
+          else []) }}'
+        L_nao: '{{ not_all_on | default(''[]'') | from_json }}'
+        rec: '{{ (state_attr(''sensor.lamplight_scenes'', ''scenes'') or {}).get(key,
+          {}) }}'
+        t0: '{{ now().timestamp() }}'
+        busy: '{{ rec.get(''phase'') == ''busy'' and t0 - (rec.get(''t'', 0) | float(0))
+          < 20 }}'
+        undo: '{{ rec.get(''phase'') == ''done'' and t0 - (rec.get(''done'', 0) | float(0))
+          < 10.5 }}'
+        already_on: "{{ (L_on | map('states') | reject('in', ['on', 'unavailable', 'unknown'])\
+          \ | list | count) == 0 and\n   (L_off | map('states') | reject('in', ['off',\
+          \ 'unavailable', 'unknown']) | list | count) == 0 and\n   ((L_on + L_off)\
+          \ | map('states') | select('in', ['on', 'off']) | list | count) > 0 and\n\
+          \   not (L_nao | count > 0 and (L_nao | map('states') | select('eq', 'on')\
+          \ | list | count) == L_nao | count) }}"
+        rivals: '{% set ns = namespace(l=[]) %}{% for k, r in (state_attr(''sensor.lamplight_scenes'',
+          ''scenes'') or {}).items() if k != key and r.get(''phase'') in [''busy'',
+          ''done''] and r.get(''ids'', L_ids) | select(''in'', L_ids) | list | count
+          > 0 %}{% set ns.l = ns.l + [k] %}{% endfor %}{{ ns.l }}'
+        other_busy: '{% set ns = namespace(b=false) %}{% for k in rivals %}{% set r
+          = (state_attr(''sensor.lamplight_scenes'', ''scenes'') or {}).get(k, {}) %}{%
+          if r.get(''phase'') == ''busy'' and t0 - (r.get(''t'', 0) | float(0)) < 20
+          %}{% set ns.b = true %}{% endif %}{% endfor %}{{ ns.b }}'
+    - condition: '{{ not busy }}'
+    - condition: '{{ undo or other_busy or not already_on }}'
+    - if: '{{ undo }}'
+      then:
+      - event: lamplight_scene_rec
+        event_data:
+          key: '{{ key }}'
+          rec: '{{ {''phase'': ''busy'', ''t'': t0, ''ids'': L_ids, ''script'': script,
+            ''mode'': ''undo''} }}'
+      - wait_template: '{{ (state_attr(''sensor.lamplight_scenes'', ''scenes'') or {}).get(key,
+          {}).get(''t'') == t0 }}'
+        timeout:
+          seconds: 2
+        continue_on_timeout: false
+      - repeat:
+          for_each: '{{ L_ids }}'
+          sequence:
+          - variables:
+              e: '{{ repeat.item }}'
+              b: '{{ rec.get(''before'', {}).get(e) }}'
+              a: '{{ rec.get(''after'', {}).get(e) }}'
+              now_s: '{{ states(e) }}'
+          - if: '{{ b is mapping and a is mapping and b != a and now_s == a.s and (state_attr(''sensor.lamplight_scenes'',
+              ''scenes'') or {}).get(key, {}).get(''t'') == t0 }}'
+            then:
+            - if: '{{ e.startswith(''light.'') and b.s == ''on'' and b.b is number }}'
+              then:
+              - action: light.turn_on
+                target:
+                  entity_id: '{{ e }}'
+                data:
+                  brightness: '{{ b.b }}'
+                continue_on_error: true
+              else:
+              - action: homeassistant.turn_{{ b.s }}
+                target:
+                  entity_id: '{{ e }}'
+                continue_on_error: true
+            - delay:
+                milliseconds: 500
+      - delay:
+          milliseconds: 800
+      - condition: '{{ (state_attr(''sensor.lamplight_scenes'', ''scenes'') or {}).get(key,
+          {}).get(''t'') == t0 }}'
+      - event: lamplight_scene_rec
+        event_data:
+          key: '{{ key }}'
+          rec: '{{ {''phase'': ''idle'', ''t'': now().timestamp()} }}'
+      else:
+      - variables:
+          before: '{% set ns = namespace(d={}) %}{% for e in L_ids %}{% set s = states(e)
+            %}{% if s in [''on'', ''off''] %}{% set ns.d = dict(ns.d, **{e: {''s'':
+            s, ''b'': state_attr(e, ''brightness'') if e.startswith(''light.'') and
+            s == ''on'' else none}}) %}{% endif %}{% endfor %}{{ ns.d }}'
+      - event: lamplight_scene_rec
+        event_data:
+          key: '{{ key }}'
+          rec: '{{ {''phase'': ''busy'', ''t'': t0, ''ids'': L_ids, ''script'': script,
+            ''mode'': ''run''} }}'
+      - repeat:
+          for_each: '{{ rivals }}'
+          sequence:
+          - variables:
+              rival: '{{ (state_attr(''sensor.lamplight_scenes'', ''scenes'') or {}).get(repeat.item,
+                {}).get(''script'', '''') }}'
+          - if: '{{ rival != '''' and rival != script and is_state(rival, ''on'') }}'
+            then:
+            - action: script.turn_off
+              target:
+                entity_id: '{{ rival }}'
+              continue_on_error: true
+          - event: lamplight_scene_rec
+            event_data:
+              key: '{{ repeat.item }}'
+              rec: '{{ {''phase'': ''idle'', ''t'': now().timestamp()} }}'
+      - action: script.turn_on
+        target:
+          entity_id: '{{ script }}'
+      - delay:
+          milliseconds: 400
+      - wait_template: "{{ not (state_attr('sensor.lamplight_scenes', 'scenes') or {}).get(key,\
+          \ {}).get('t') == t0 or ((L_on | map('states') | reject('in', ['on', 'unavailable',\
+          \ 'unknown']) | list | count) == 0 and\n   (L_off | map('states') | reject('in',\
+          \ ['off', 'unavailable', 'unknown']) | list | count) == 0 and\n   not is_state(script,\
+          \ 'on')) }}"
+        timeout:
+          seconds: 8
+        continue_on_timeout: true
+      - condition: '{{ (state_attr(''sensor.lamplight_scenes'', ''scenes'') or {}).get(key,
+          {}).get(''t'') == t0 }}'
+      - delay:
+          milliseconds: '{{ [0, ((settle | float(0)) - (now().timestamp() - t0)) * 1000]
+            | max | int }}'
+      - condition: '{{ (state_attr(''sensor.lamplight_scenes'', ''scenes'') or {}).get(key,
+          {}).get(''t'') == t0 }}'
+      - variables:
+          after: '{% set ns = namespace(d={}) %}{% for e in L_ids %}{% set s = states(e)
+            %}{% if s in [''on'', ''off''] %}{% set ns.d = dict(ns.d, **{e: {''s'':
+            s, ''b'': state_attr(e, ''brightness'') if e.startswith(''light.'') and
+            s == ''on'' else none}}) %}{% endif %}{% endfor %}{{ ns.d }}'
+          done_t: '{{ now().timestamp() }}'
+      - event: lamplight_scene_rec
+        event_data:
+          key: '{{ key }}'
+          rec: '{{ {''phase'': ''done'', ''t'': t0, ''ids'': L_ids, ''script'': script,
+            ''done'': done_t, ''before'': before, ''after'': after} }}'
+      - delay:
+          seconds: 10
+      - condition: '{{ ((state_attr(''sensor.lamplight_scenes'', ''scenes'') or {}).get(key,
+          {})).get(''done'') == done_t }}'
+      - event: lamplight_scene_rec
+        event_data:
+          key: '{{ key }}'
+          rec: '{{ {''phase'': ''idle'', ''t'': now().timestamp()} }}'
+  tablet_announce:
+    alias: Tablet announcement
+    description: 'wake the door tablet and show a full-screen message
+      with an animation for a while (default 30 s), then go back Home. Tap closes it.
+      Skipped from 10 PM to 7 AM unless anytime is true, and while the doorbell page
+      is up.'
+    mode: queued
+    max: 5
+    fields:
+      kind:
+        description: happy (fireworks), warn (amber) or alert (red)
+        example: happy
+      title:
+        example: Parcel arrived!
+      message:
+        example: Check the basket at the gate.
+      seconds:
+        example: 20
+      anytime:
+        description: also show it at night
+        example: false
+      icon:
+        description: big emoji on the page (default by kind)
+        example: "\U0001F327️"
+    sequence:
+    - condition: template
+      value_template: '{{ (anytime | default(false)) or (today_at(''07:00'') <= now()
+        < today_at(''22:00'')) }}'
+    - wait_template: '{{ state_attr(''automation.turn_on_wall_tablet_on_doorbell'',
+        ''current'') | int(0) == 0 }}'
+      timeout: 300
+      note: the doorbell page wins; show this right after it
+    - variables:
+        ann_id: '{{ (now().timestamp() * 1000) | int | string }}'
+        secs: '{{ seconds | default(30) | int(30) }}'
+    - event: lamplight_announce
+      event_data:
+        id: '{{ ann_id }}'
+        kind: '{{ kind | default(''happy'') }}'
+        title: '{{ title | default('''') }}'
+        message: '{{ message | default('''') }}'
+        icon: '{{ icon | default('''') }}'
+        seconds: '{{ secs }}'
+    - action: switch.turn_on
+      target:
+        entity_id: switch.wall_tablet_screen
+      continue_on_error: true
+    - action: button.press
+      target:
+        entity_id: button.wall_tablet_bring_to_foreground
+      continue_on_error: true
+    - action: script.tablet_go
+      data:
+        path: /ll-tablet/announce
+      continue_on_error: true
+    - if:
+      - condition: time
+        after: 07:00:00
+        before: '22:00:00'
+      then:
+      - action: media_player.volume_set
+        target:
+          entity_id: media_player.wall_tablet
+        data:
+          volume_level: 0.7
+        continue_on_error: true
+      note: sound only 7 AM - 10 PM; at night the screen alone. The
+        chime plays twice in the loop below.
+    - repeat:
+        sequence:
+        - action: button.press
+          target:
+            entity_id: button.wall_tablet_trigger_motion_activity
+          continue_on_error: true
+        - if:
+          - condition: time
+            after: 07:00:00
+            before: '22:00:00'
+          - condition: template
+            value_template: '{{ repeat.index <= 2 }}'
+          then:
+          - action: media_player.play_media
+            target:
+              entity_id: media_player.wall_tablet
+            data:
+              media_content_id: http://homeassistant.local:8123/local/lamplight/sounds/{{ kind
+                | default('happy') if kind | default('happy') in ['happy', 'warn', 'alert']
+                else 'happy' }}.wav
+              media_content_type: music
+            continue_on_error: true
+        - wait_template: '{{ states(''sensor.tablet_announce'') != ann_id | string }}'
+          timeout: 8
+        until: '{{ states(''sensor.tablet_announce'') != ann_id | string or now().timestamp()
+          - (ann_id | int) / 1000 >= secs | int }}'
+    - if:
+      - condition: template
+        value_template: '{{ states(''sensor.tablet_announce'') == ann_id | string }}'
+      then:
+      - event: lamplight_announce
+        event_data:
+          id: idle
+      - action: script.tablet_go
+        data:
+          path: /ll-tablet/home
+        continue_on_error: true
+  tablet_announce_close:
+    alias: Tablet announcement - close
+    description: Tap on the announcement page (it goes Home by itself); the doorbell
+      also ends a running announcement.
+    mode: single
+    sequence:
+    - event: lamplight_announce
+      event_data:
+        id: idle
+  tablet_doorbell_close:
+    alias: Tablet doorbell page - tapped
+    description: A tap on the tablet doorbell page stops its repeating chime.
+    mode: single
+    sequence:
+    - event: lamplight_doorbell_close
+  scene_emma_all:
+    alias: Scene - Emma Bright
+    icon: mdi:lightbulb-group
+    mode: restart
+    description: Emma's room, all 8 recessed lights on (one Zigbee group command) and the big lamp at 100%.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.2f_emma_lights
+          members:
+          - switch.2f_emma_switch_2_relay_left
+          - switch.2f_emma_switch_2_relay_right
+          - switch.2f_emma_switch_3_relay_left
+          - switch.2f_emma_switch_3_relay_right
+          others: []
+          state: 'on'
+    - action: light.turn_on
+      target:
+        entity_id: light.emma_bedroom_big_lamp
+      data:
+        brightness_pct: 100
+        color_temp_kelvin: 2000
+      continue_on_error: true
+  scene_emma_corner:
+    alias: Scene - Emma Relax
+    icon: mdi:sofa-single
+    mode: restart
+    description: Emma's room, corner lights (recessed 1+2 and 7+8) and the big lamp at 50%; 3+4 and 5+6 off.
+    sequence:
+    - parallel:
+      - action: switch.turn_on
+        target:
+          entity_id:
+          - switch.2f_emma_switch_2_relay_left
+          - switch.2f_emma_switch_3_relay_right
+      - action: switch.turn_off
+        target:
+          entity_id:
+          - switch.2f_emma_switch_2_relay_right
+          - switch.2f_emma_switch_3_relay_left
+      - action: light.turn_on
+        target:
+          entity_id: light.emma_bedroom_big_lamp
+        data:
+          brightness_pct: 50
+          color_temp_kelvin: 2000
+        continue_on_error: true
+  scene_emma_dim:
+    alias: Scene - Emma Dim
+    icon: mdi:lamp
+    mode: restart
+    description: Emma's room, only the big lamp at 30%, all recessed lights off.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.2f_emma_lights
+          members:
+          - switch.2f_emma_switch_2_relay_left
+          - switch.2f_emma_switch_2_relay_right
+          - switch.2f_emma_switch_3_relay_left
+          - switch.2f_emma_switch_3_relay_right
+          others: []
+          state: 'off'
+    - action: light.turn_on
+      target:
+        entity_id: light.emma_bedroom_big_lamp
+      data:
+        brightness_pct: 30
+        color_temp_kelvin: 2000
+      continue_on_error: true
+  scene_emma_off:
+    alias: Scene - Emma Lights off
+    icon: mdi:power
+    mode: restart
+    description: Emma's room, all recessed lights off (one Zigbee group command) and the big lamp off.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.2f_emma_lights
+          members:
+          - switch.2f_emma_switch_2_relay_left
+          - switch.2f_emma_switch_2_relay_right
+          - switch.2f_emma_switch_3_relay_left
+          - switch.2f_emma_switch_3_relay_right
+          others: []
+          state: 'off'
+    - action: light.turn_off
+      target:
+        entity_id: light.emma_bedroom_big_lamp
+      continue_on_error: true
+  scene_living_bright:
+    alias: Scene - TV room Bright
+    icon: mdi:brightness-7
+    mode: restart
+    description: TV room, all lights on.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.2f_living_lights
+          members:
+          - switch.2f_living_switch_1_left
+          - switch.2f_living_switch_2_left
+          - switch.2f_living_switch_2_center
+          - switch.2f_living_switch_2_right
+          others: []
+          state: 'on'
+  scene_living_relax:
+    alias: Scene - TV room Relax
+    icon: mdi:sofa-single
+    mode: restart
+    description: TV room, corner lights only.
+    sequence:
+    - parallel:
+      - action: switch.turn_on
+        target:
+          entity_id:
+          - switch.2f_living_switch_2_center
+      - action: switch.turn_off
+        target:
+          entity_id:
+          - switch.2f_living_switch_1_left
+          - switch.2f_living_switch_2_left
+          - switch.2f_living_switch_2_right
+  scene_living_off:
+    alias: Scene - TV room Lights off
+    icon: mdi:power
+    mode: restart
+    description: TV room, all lights off.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.2f_living_lights
+          members:
+          - switch.2f_living_switch_1_left
+          - switch.2f_living_switch_2_left
+          - switch.2f_living_switch_2_center
+          - switch.2f_living_switch_2_right
+          others: []
+          state: 'off'
+  scene_kitchen_bright:
+    alias: Scene - Kitchen Bright
+    icon: mdi:brightness-7
+    mode: restart
+    description: Kitchen, all lights on.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.1f_kitchen_lights
+          members:
+          - switch.1f_kitchen_switch_2_left
+          - switch.1f_kitchen_switch_2_right
+          others:
+          - switch.kitchen_sink_lights
+          state: 'on'
+  scene_kitchen_relax:
+    alias: Scene - Kitchen Relax
+    icon: mdi:sofa-single
+    mode: restart
+    description: Kitchen, small and sink lights only.
+    sequence:
+    - parallel:
+      - action: switch.turn_on
+        target:
+          entity_id:
+          - switch.1f_kitchen_switch_2_right
+          - switch.kitchen_sink_lights
+      - action: switch.turn_off
+        target:
+          entity_id:
+          - switch.1f_kitchen_switch_2_left
+  scene_kitchen_off:
+    alias: Scene - Kitchen Lights off
+    icon: mdi:power
+    mode: restart
+    description: Kitchen, all lights off.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.1f_kitchen_lights
+          members:
+          - switch.1f_kitchen_switch_2_left
+          - switch.1f_kitchen_switch_2_right
+          others:
+          - switch.kitchen_sink_lights
+          state: 'off'
+  scene_dining_bright:
+    alias: Scene - Dining Bright
+    icon: mdi:brightness-7
+    mode: restart
+    description: Dining, all lights on.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.1f_dining_lights
+          members:
+          - switch.1f_dining_switch_1_left
+          - switch.1f_dining_switch_1_right
+          others:
+          - switch.1f_dining_switch_2_left
+          state: 'on'
+  scene_dining_relax:
+    alias: Scene - Dining Relax
+    icon: mdi:sofa-single
+    mode: restart
+    description: Dining, small lights only.
+    sequence:
+    - parallel:
+      - action: switch.turn_on
+        target:
+          entity_id:
+          - switch.1f_dining_switch_1_left
+          - switch.1f_dining_switch_1_right
+      - action: switch.turn_off
+        target:
+          entity_id:
+          - switch.1f_dining_switch_2_left
+    - delay:
+        seconds: 3
+      note: Keeps this script running so the big light going off does not take the small lights with it (automation dining_main_light_controls_adjacent_lights).
+  scene_dining_off:
+    alias: Scene - Dining Lights off
+    icon: mdi:power
+    mode: restart
+    description: Dining, all lights off.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.1f_dining_lights
+          members:
+          - switch.1f_dining_switch_1_left
+          - switch.1f_dining_switch_1_right
+          others:
+          - switch.1f_dining_switch_2_left
+          state: 'off'
+
+  scene_outdoor_minimal:
+    alias: Scene - Night lights Minimal
+    icon: mdi:weather-night
+    mode: restart
+    description: The three lights that come on at sunset; porch lights off.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.outdoor_night_lights
+          members:
+          - switch.1f_door_switch_3_center
+          - switch.1f_door_switch_5_left
+          others:
+          - switch.2f_master_bedroom_balcony_switch_relay_left
+          state: 'on'
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.1f_front_door_entry_lights
+          members:
+          - switch.1f_door_switch_3_left
+          - switch.1f_door_switch_3_right
+          - switch.1f_door_switch_4_right
+          - switch.1f_door_switch_5_center
+          others:
+          - switch.alex_bedroom_window_light
+          state: 'off'
+  scene_outdoor_welcome:
+    alias: Scene - Night lights Welcome
+    icon: mdi:hand-wave
+    mode: restart
+    description: Minimal plus the way to the front door (side lights, steps, downlights).
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.outdoor_night_lights
+          members:
+          - switch.1f_door_switch_3_center
+          - switch.1f_door_switch_5_left
+          others:
+          - switch.2f_master_bedroom_balcony_switch_relay_left
+          state: 'on'
+    - parallel:
+      - action: switch.turn_on
+        target:
+          entity_id:
+          - switch.1f_door_switch_3_left
+          - switch.1f_door_switch_3_right
+          - switch.1f_door_switch_4_right
+      - action: switch.turn_off
+        target:
+          entity_id:
+          - switch.1f_door_switch_5_center
+          - switch.alex_bedroom_window_light
+  scene_outdoor_full:
+    alias: Scene - Night lights Full
+    icon: mdi:brightness-7
+    mode: restart
+    description: All night, porch and outside-the-door lights on.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.outdoor_night_lights
+          members:
+          - switch.1f_door_switch_3_center
+          - switch.1f_door_switch_5_left
+          others:
+          - switch.2f_master_bedroom_balcony_switch_relay_left
+          state: 'on'
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.1f_front_door_entry_lights
+          members:
+          - switch.1f_door_switch_3_left
+          - switch.1f_door_switch_3_right
+          - switch.1f_door_switch_4_right
+          - switch.1f_door_switch_5_center
+          others:
+          - switch.alex_bedroom_window_light
+          state: 'on'
+  scene_outdoor_off:
+    alias: Scene - Night lights Lights off
+    icon: mdi:power
+    mode: restart
+    description: All night, porch and outside-the-door lights off.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.outdoor_night_lights
+          members:
+          - switch.1f_door_switch_3_center
+          - switch.1f_door_switch_5_left
+          others:
+          - switch.2f_master_bedroom_balcony_switch_relay_left
+          state: 'off'
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.1f_front_door_entry_lights
+          members:
+          - switch.1f_door_switch_3_left
+          - switch.1f_door_switch_3_right
+          - switch.1f_door_switch_4_right
+          - switch.1f_door_switch_5_center
+          others:
+          - switch.alex_bedroom_window_light
+          state: 'off'
+
+  scene_yard_bright:
+    alias: Scene - Yard Bright
+    icon: mdi:brightness-7
+    mode: restart
+    description: All yard lights on.
+    sequence:
+    - action: switch.turn_on
+      target:
+        entity_id:
+        - switch.2f_living_switch_1_right
+        - switch.2f_living_switch_1_center
+        - switch.outdoor_string_lights
+        - switch.1f_door_switch_5_right
+  scene_yard_relax:
+    alias: Scene - Yard Relax
+    icon: mdi:sofa-single
+    mode: restart
+    description: Yard lights on, both flood lights off.
+    sequence:
+    - parallel:
+      - action: switch.turn_on
+        target:
+          entity_id:
+          - switch.outdoor_string_lights
+          - switch.1f_door_switch_5_right
+      - action: switch.turn_off
+        target:
+          entity_id:
+          - switch.2f_living_switch_1_right
+          - switch.2f_living_switch_1_center
+  scene_yard_off:
+    alias: Scene - Yard Lights off
+    icon: mdi:power
+    mode: restart
+    description: All yard lights off.
+    sequence:
+    - action: switch.turn_off
+      target:
+        entity_id:
+        - switch.2f_living_switch_1_right
+        - switch.2f_living_switch_1_center
+        - switch.outdoor_string_lights
+        - switch.1f_door_switch_5_right
+  bulb_fx:
+    alias: Bulb effect
+    icon: mdi:creation
+    mode: parallel
+    max: 10
+    description: 'Fun light effects from the Lamplight bulb sheet:
+      rainbow, wave, sunset, party, pulse, candle. Runs until it is stopped, another
+      effect starts, the light goes off, a scene that uses the light is tapped, or 30
+      minutes pass. Never sends off.'
+    fields:
+      light:
+        description: Light entity
+      fx:
+        description: rainbow, wave, sunset, party, pulse or candle
+      stops:
+        description: Scene scripts that end the effect
+    sequence:
+    - variables:
+        run: '{{ now().timestamp() }}'
+        stops: '{{ stops | default([]) }}'
+        old: '{{ (state_attr(''sensor.lamplight_fx'', ''bulbs'') or {}).get(light, {}).get(''before'')
+          if (state_attr(''sensor.lamplight_fx'', ''bulbs'') or {}).get(light, {}).get(''fx'')
+          else none }}'
+        color: '{{ ''hs'' in (state_attr(light, ''supported_color_modes'') or []) }}'
+        glide: '{{ (state_attr(light, ''supported_features'') | int(0)) | bitwise_and(32)
+          > 0 }}'
+        step: '{% set s = {''rainbow'': 2.5, ''wave'': 2.5, ''sunset'': 4, ''party'':
+          1.5, ''pulse'': 2, ''candle'': 1.2}[fx] %}{{ s if glide else [s, 3] | max
+          }}'
+        before: '{% if old is mapping %}{{ old }}{% else %}{% set m = state_attr(light,
+          ''color_mode'') %}{% set b = {''brightness'': state_attr(light, ''brightness'')
+          | int(255)} %}{{ dict(b, color_temp_kelvin=state_attr(light, ''color_temp_kelvin''))
+          if m == ''color_temp'' else dict(b, hs_color=state_attr(light, ''hs_color'')
+          | list) if m == ''hs'' else b }}{% endif %}'
+    - condition: template
+      value_template: '{{ is_state(light, ''on'') and fx in [''rainbow'', ''wave'',
+        ''sunset'', ''party'', ''pulse'', ''candle''] and (color or fx in [''pulse'',
+        ''candle'']) }}'
+    - event: lamplight_fx
+      event_data:
+        light: '{{ light }}'
+        rec: '{{ {''run'': run, ''fx'': fx, ''before'': before} }}'
+    - delay:
+        milliseconds: 200
+    - repeat:
+        while:
+        - condition: template
+          value_template: '{{ now().timestamp() - run < 1800 and not ((state_attr(''sensor.lamplight_fx'',
+            ''bulbs'') or {}).get(light, {}).get(''run'') != run or not is_state(light,
+            ''on'') or (stops | map(''state_attr'', ''last_triggered'') | select | map(''as_timestamp'')
+            | select(''gt'', run) | list | count > 0)) }}'
+        sequence:
+        - variables:
+            cmd: "{% set i = repeat.index %}{% set c = {\n  'rainbow': {'hs_color':\
+              \ [(i * 35) % 360, 100]},\n  'wave': {'hs_color': [[185, 200, 215, 230,\
+              \ 215, 200][i % 6], 90], 'brightness_pct': [35, 60, 85, 100, 75, 50][i\
+              \ % 6]},\n  'sunset': {'hs_color': [[30, 18, 5, 345, 320, 345, 5, 18][i\
+              \ % 8], 90]},\n  'party': {'hs_color': [range(0, 360) | random, 100],\
+              \ 'brightness_pct': 100},\n  'pulse': {'brightness_pct': 100 if i % 2\
+              \ else 20},\n  'candle': {'brightness_pct': range(30, 75) | random}}[fx]\
+              \ %}\n{% if fx == 'candle' and i == 1 and color %}{% set c = dict(c, hs_color=[30,\
+              \ 90]) %}{% endif %}\n{{ dict(c, transition=(step * 0.9) | round(1)) if\
+              \ glide else c }}"
+        - action: light.turn_on
+          target:
+            entity_id: '{{ light }}'
+          data: '{{ cmd }}'
+          continue_on_error: true
+        - wait_template: '{{ ((state_attr(''sensor.lamplight_fx'', ''bulbs'') or {}).get(light,
+            {}).get(''run'') != run or not is_state(light, ''on'') or (stops | map(''state_attr'',
+            ''last_triggered'') | select | map(''as_timestamp'') | select(''gt'', run)
+            | list | count > 0)) }}'
+          timeout: '{{ step }}'
+          continue_on_timeout: true
+    - variables:
+        rec: '{{ (state_attr(''sensor.lamplight_fx'', ''bulbs'') or {}).get(light, {})
+          }}'
+        timed: '{{ now().timestamp() - run >= 1800 }}'
+    - if:
+      - condition: template
+        value_template: '{{ is_state(light, ''on'') and ((rec.get(''run'') == run and
+          timed) or (rec.get(''run'') != run and rec.get(''back'') == run)) }}'
+      then:
+      - action: light.turn_on
+        target:
+          entity_id: '{{ light }}'
+        data: '{{ before }}'
+        continue_on_error: true
+    - if:
+      - condition: template
+        value_template: '{{ rec.get(''run'') == run }}'
+      then:
+      - event: lamplight_fx
+        event_data:
+          light: '{{ light }}'
+          rec: '{{ {''run'': 0, ''fx'': ''''} }}'
+  bulb_fx_stop:
+    alias: Bulb effect - stop
+    icon: mdi:stop
+    mode: parallel
+    max: 10
+    description: Ends the running effect of a light. back = true puts its earlier brightness
+      and color back.
+    fields:
+      light:
+        description: Light entity
+      back:
+        description: true or false
+    sequence:
+    - event: lamplight_fx
+      event_data:
+        light: '{{ light }}'
+        rec: '{{ {''run'': 0, ''fx'': '''', ''back'': (state_attr(''sensor.lamplight_fx'',
+          ''bulbs'') or {}).get(light, {}).get(''run'', 0) if back | default(false)
+          else 0} }}'
+  scene_dinner_relax:
+    alias: Scene - Dinner Relax
+    icon: mdi:sofa-single
+    mode: restart
+    description: Small dining and kitchen lights and the fireplace on; big lights and chandelier off. Preset on the scene's page.
+    sequence:
+    - parallel:
+      - action: switch.turn_on
+        target:
+          entity_id:
+          - switch.1f_dining_switch_1_left
+          - switch.1f_dining_switch_1_right
+          - switch.1f_kitchen_switch_2_right
+          - switch.fireplace
+        continue_on_error: true
+      - action: switch.turn_off
+        target:
+          entity_id:
+          - switch.1f_dining_switch_2_left
+          - switch.1f_kitchen_switch_2_left
+          - switch.1f_door_switch_2_left
+        continue_on_error: true
+  scene_dinner_cozy:
+    alias: Scene - Dinner Cozy
+    icon: mdi:fireplace
+    mode: restart
+    description: Only the chandelier and the fireplace. Preset on the scene's page.
+    sequence:
+    - parallel:
+      - action: switch.turn_on
+        target:
+          entity_id:
+          - switch.1f_door_switch_2_left
+          - switch.fireplace
+        continue_on_error: true
+      - action: switch.turn_off
+        target:
+          entity_id:
+          - switch.1f_dining_switch_1_left
+          - switch.1f_dining_switch_1_right
+          - switch.1f_dining_switch_2_left
+          - switch.1f_kitchen_switch_2_left
+          - switch.1f_kitchen_switch_2_right
+        continue_on_error: true
+  scene_dinner_off:
+    alias: Scene - Dinner Lights off
+    icon: mdi:power
+    mode: restart
+    description: Everything the Dinner scene switches on, off. Preset on the scene's page.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.scene_dinner
+          members:
+          - switch.1f_dining_switch_1_left
+          - switch.1f_dining_switch_1_right
+          - switch.1f_door_switch_2_left
+          - switch.1f_kitchen_switch_2_left
+          - switch.1f_kitchen_switch_2_right
+          others:
+          - switch.fireplace
+          - switch.1f_dining_switch_2_left
+          state: 'off'
+  scene_welcome_relax:
+    alias: Scene - Guests Relax
+    icon: mdi:sofa-single
+    mode: restart
+    description: Like Guests without the two big lights (dining, kitchen). Preset on the scene's page.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.1f_front_door_entry_lights
+          members:
+          - switch.1f_door_switch_3_left
+          - switch.1f_door_switch_3_right
+          - switch.1f_door_switch_4_right
+          - switch.1f_door_switch_5_center
+          others: []
+          state: 'on'
+    - parallel:
+      - action: switch.turn_on
+        target:
+          entity_id:
+          - switch.1f_dining_switch_1_left
+          - switch.1f_dining_switch_1_right
+          - switch.1f_kitchen_switch_2_right
+          - switch.fireplace
+          - switch.1f_door_switch_2_left
+          - switch.1f_door_switch_4_center
+          - switch.1f_door_switch_2_center
+          - switch.1f_door_switch_2_right
+        continue_on_error: true
+      - action: switch.turn_off
+        target:
+          entity_id:
+          - switch.1f_dining_switch_2_left
+          - switch.1f_kitchen_switch_2_left
+        continue_on_error: true
+  scene_welcome_cozy:
+    alias: Scene - Guests Cozy
+    icon: mdi:fireplace
+    mode: restart
+    description: Chandelier and fireplace; the front porch stays lit. Preset on the scene's page.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.1f_front_door_entry_lights
+          members:
+          - switch.1f_door_switch_3_left
+          - switch.1f_door_switch_3_right
+          - switch.1f_door_switch_4_right
+          - switch.1f_door_switch_5_center
+          others: []
+          state: 'on'
+    - parallel:
+      - action: switch.turn_on
+        target:
+          entity_id:
+          - switch.1f_door_switch_2_left
+          - switch.fireplace
+        continue_on_error: true
+      - action: switch.turn_off
+        target:
+          entity_id:
+          - switch.1f_dining_switch_1_left
+          - switch.1f_dining_switch_1_right
+          - switch.1f_dining_switch_2_left
+          - switch.1f_kitchen_switch_2_left
+          - switch.1f_kitchen_switch_2_right
+          - switch.1f_door_switch_4_center
+          - switch.1f_door_switch_2_center
+          - switch.1f_door_switch_2_right
+        continue_on_error: true
+  scene_welcome_off:
+    alias: Scene - Guests Lights off
+    icon: mdi:power
+    mode: restart
+    description: Everything the Guests scene switches on, off. Preset on the scene's page.
+    sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.zigbee_group_switch
+      data:
+        variables:
+          group: switch.scene_welcome
+          members:
+          - switch.1f_dining_switch_1_left
+          - switch.1f_dining_switch_1_right
+          - switch.1f_door_switch_2_left
+          - switch.1f_kitchen_switch_2_left
+          - switch.1f_kitchen_switch_2_right
+          - switch.1f_door_switch_3_left
+          - switch.1f_door_switch_3_right
+          - switch.1f_door_switch_4_right
+          - switch.1f_door_switch_5_center
+          others:
+          - switch.fireplace
+          - switch.1f_dining_switch_2_left
+          - switch.1f_door_switch_4_center
+          - switch.1f_door_switch_2_center
+          - switch.1f_door_switch_2_right
+          state: 'off'
+  tablet_go:
+    alias: Tablet - go to page
+    description: 'switch the door tablet to a page without reloading
+      (a reload shows the HA logo for 3-4 s). ll-tablet-go.js on the tablet does it and
+      answers in input_text.tablet_seen; no answer in 3 s -> full load_url as before.'
+    mode: queued
+    max: 5
+    fields:
+      path:
+        example: /ll-tablet/announce
+    sequence:
+    - variables:
+        go_id: '{{ (now().timestamp() * 1000) | int | string }}'
+    - event: lamplight_tablet_go
+      event_data:
+        path: '{{ path }}'
+        t: '{{ go_id }}'
+    - wait_template: '{{ states(''input_text.tablet_seen'') == go_id | string }}'
+      timeout: 3
+    - if:
+      - condition: template
+        value_template: '{{ not wait.completed }}'
+      then:
+      - action: fully_kiosk.load_url
+        data:
+          device_id: YOUR_TABLET_DEVICE_ID
+          url: http://homeassistant.local:8123{{ path }}?lltablet=1
+        continue_on_error: true

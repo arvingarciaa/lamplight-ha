@@ -1,0 +1,36 @@
+# Lamplight demo: a make-believe house, no hardware needed. Started by demo/start.sh or docker compose.
+homeassistant:
+  name: Lamplight Demo
+  latitude: 0
+  longitude: 0
+  elevation: 0
+  unit_system: metric
+  time_zone: UTC   # change this to your own, for example Europe/Berlin
+  currency: USD
+  packages: !include_dir_named packages
+  auth_providers:
+    - type: trusted_networks   # demo only: opens without a password. Never do this at home.
+      trusted_networks: [127.0.0.1, "::1", 172.16.0.0/12, 192.168.0.0/16, 10.0.0.0/8]
+      allow_bypass_login: true
+    - type: homeassistant
+
+frontend:
+  themes: !include_dir_merge_named themes
+  extra_module_url:
+    - /local/community/card-mod.js
+    - /local/community/kiosk-mode.js
+
+config:
+history:
+logbook:
+recorder:
+person:
+lamplight_demo:
+
+logger:
+  default: warning
+
+lovelace:
+  resource_mode: yaml
+  resources: !include lamplight/resources.yaml
+  dashboards: !include lamplight/dashboards.yaml

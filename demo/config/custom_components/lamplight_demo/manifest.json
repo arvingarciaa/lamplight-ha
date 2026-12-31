@@ -1,0 +1,10 @@
+{
+  "domain": "lamplight_demo",
+  "name": "Lamplight demo house",
+  "codeowners": [],
+  "dependencies": ["http", "recorder"],
+  "documentation": "https://github.com/arvingarciaa/lamplight-ha",
+  "iot_class": "calculated",
+  "requirements": [],
+  "version": "1.0.0"
+}

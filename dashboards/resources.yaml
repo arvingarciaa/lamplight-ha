@@ -1,0 +1,18 @@
+# Frontend files Lamplight needs. With HACS cards, the community paths are /hacsfiles/<card>/<file>.js instead.
+- {url: "https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap", type: css}
+- {url: /local/community/button-card.js, type: module}
+- {url: /local/community/layout-card.js, type: module}
+- {url: /local/community/mini-graph-card-bundle.js, type: module}
+- {url: /local/lamplight/ll-scroll-guard.js?v=1, type: module}
+- {url: /local/lamplight/ll-dialogs.js?v=1, type: module}
+- {url: /local/lamplight/ll-back.js?v=1, type: module}
+- {url: /local/lamplight/ll-ac-card.js?v=1, type: module}
+- {url: /local/lamplight/ll-bulb.js?v=1, type: module}
+- {url: /local/lamplight/ll-room-card.js?v=1, type: module}
+- {url: /local/lamplight/ll-power-card.js?v=1, type: module}
+- {url: /local/lamplight/ll-energy-days.js?v=1, type: module}
+- {url: /local/lamplight/ll-house-map.js?v=1, type: module}
+- {url: /local/lamplight/camera-replay.js?v=1, type: module}
+- {url: /local/lamplight/ll-fx.js?v=1, type: module}
+- {url: /local/lamplight/ll-night.js?v=1, type: module}
+- {url: /local/lamplight/ll-tablet-go.js?v=1, type: module}

@@ -1,0 +1,194 @@
+# Optional: "last seen" sensors from Frigate events. Needs MQTT + Frigate.
+template:
+  - trigger:
+      - trigger: mqtt
+        topic: frigate/events
+        value_template: "{{ value_json.after.camera ~ '/' ~ value_json.after.label ~ '/' ~ value_json.after.has_snapshot }}"
+        payload: "doorbell/person/True"
+    sensor:
+      - name: "Doorbell person last seen"
+        unique_id: frigate_last_seen_doorbell_person
+        device_class: timestamp
+        icon: mdi:clock-outline
+        state: >-
+          {% set a = trigger.payload_json.after %}
+          {% set t = (a.snapshot.frame_time if a.snapshot is mapping and a.snapshot.frame_time is defined else a.start_time) | float(0) %}
+          {{ t | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) if t > 0 else this.state }}
+        attributes:
+          event_id: "{{ trigger.payload_json.after.id }}"
+  - trigger:
+      - trigger: mqtt
+        topic: frigate/events
+        value_template: "{{ value_json.after.camera ~ '/' ~ value_json.after.label ~ '/' ~ value_json.after.has_snapshot }}"
+        payload: "doorbell/car/True"
+    sensor:
+      - name: "Doorbell car last seen"
+        unique_id: frigate_last_seen_doorbell_car
+        device_class: timestamp
+        icon: mdi:clock-outline
+        state: >-
+          {% set a = trigger.payload_json.after %}
+          {% set t = (a.snapshot.frame_time if a.snapshot is mapping and a.snapshot.frame_time is defined else a.start_time) | float(0) %}
+          {{ t | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) if t > 0 else this.state }}
+        attributes:
+          event_id: "{{ trigger.payload_json.after.id }}"
+  - trigger:
+      - trigger: mqtt
+        topic: frigate/events
+        value_template: "{{ value_json.after.camera ~ '/' ~ value_json.after.label ~ '/' ~ value_json.after.has_snapshot }}"
+        payload: "doorbell/dog/True"
+    sensor:
+      - name: "Doorbell dog last seen"
+        unique_id: frigate_last_seen_doorbell_dog
+        device_class: timestamp
+        icon: mdi:clock-outline
+        state: >-
+          {% set a = trigger.payload_json.after %}
+          {% set t = (a.snapshot.frame_time if a.snapshot is mapping and a.snapshot.frame_time is defined else a.start_time) | float(0) %}
+          {{ t | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) if t > 0 else this.state }}
+        attributes:
+          event_id: "{{ trigger.payload_json.after.id }}"
+  - trigger:
+      - trigger: mqtt
+        topic: frigate/events
+        value_template: "{{ value_json.after.camera ~ '/' ~ value_json.after.label ~ '/' ~ value_json.after.has_snapshot }}"
+        payload: "doorbell/cat/True"
+    sensor:
+      - name: "Doorbell cat last seen"
+        unique_id: frigate_last_seen_doorbell_cat
+        device_class: timestamp
+        icon: mdi:clock-outline
+        state: >-
+          {% set a = trigger.payload_json.after %}
+          {% set t = (a.snapshot.frame_time if a.snapshot is mapping and a.snapshot.frame_time is defined else a.start_time) | float(0) %}
+          {{ t | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) if t > 0 else this.state }}
+        attributes:
+          event_id: "{{ trigger.payload_json.after.id }}"
+  - trigger:
+      - trigger: mqtt
+        topic: frigate/events
+        value_template: "{{ value_json.after.camera ~ '/' ~ value_json.after.label ~ '/' ~ value_json.after.has_snapshot }}"
+        payload: "front_door/person/True"
+    sensor:
+      - name: "Front Door person last seen"
+        unique_id: frigate_last_seen_front_door_person
+        device_class: timestamp
+        icon: mdi:clock-outline
+        state: >-
+          {% set a = trigger.payload_json.after %}
+          {% set t = (a.snapshot.frame_time if a.snapshot is mapping and a.snapshot.frame_time is defined else a.start_time) | float(0) %}
+          {{ t | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) if t > 0 else this.state }}
+        attributes:
+          event_id: "{{ trigger.payload_json.after.id }}"
+  - trigger:
+      - trigger: mqtt
+        topic: frigate/events
+        value_template: "{{ value_json.after.camera ~ '/' ~ value_json.after.label ~ '/' ~ value_json.after.has_snapshot }}"
+        payload: "front_door/car/True"
+    sensor:
+      - name: "Front Door car last seen"
+        unique_id: frigate_last_seen_front_door_car
+        device_class: timestamp
+        icon: mdi:clock-outline
+        state: >-
+          {% set a = trigger.payload_json.after %}
+          {% set t = (a.snapshot.frame_time if a.snapshot is mapping and a.snapshot.frame_time is defined else a.start_time) | float(0) %}
+          {{ t | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) if t > 0 else this.state }}
+        attributes:
+          event_id: "{{ trigger.payload_json.after.id }}"
+  - trigger:
+      - trigger: mqtt
+        topic: frigate/events
+        value_template: "{{ value_json.after.camera ~ '/' ~ value_json.after.label ~ '/' ~ value_json.after.has_snapshot }}"
+        payload: "front_door/dog/True"
+    sensor:
+      - name: "Front Door dog last seen"
+        unique_id: frigate_last_seen_front_door_dog
+        device_class: timestamp
+        icon: mdi:clock-outline
+        state: >-
+          {% set a = trigger.payload_json.after %}
+          {% set t = (a.snapshot.frame_time if a.snapshot is mapping and a.snapshot.frame_time is defined else a.start_time) | float(0) %}
+          {{ t | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) if t > 0 else this.state }}
+        attributes:
+          event_id: "{{ trigger.payload_json.after.id }}"
+  - trigger:
+      - trigger: mqtt
+        topic: frigate/events
+        value_template: "{{ value_json.after.camera ~ '/' ~ value_json.after.label ~ '/' ~ value_json.after.has_snapshot }}"
+        payload: "front_door/cat/True"
+    sensor:
+      - name: "Front Door cat last seen"
+        unique_id: frigate_last_seen_front_door_cat
+        device_class: timestamp
+        icon: mdi:clock-outline
+        state: >-
+          {% set a = trigger.payload_json.after %}
+          {% set t = (a.snapshot.frame_time if a.snapshot is mapping and a.snapshot.frame_time is defined else a.start_time) | float(0) %}
+          {{ t | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) if t > 0 else this.state }}
+        attributes:
+          event_id: "{{ trigger.payload_json.after.id }}"
+  - trigger:
+      - trigger: mqtt
+        topic: frigate/events
+        value_template: "{{ value_json.after.camera ~ '/' ~ value_json.after.label ~ '/' ~ value_json.after.has_snapshot }}"
+        payload: "living_room/person/True"
+    sensor:
+      - name: "Living Room person last seen"
+        unique_id: frigate_last_seen_living_room_person
+        device_class: timestamp
+        icon: mdi:clock-outline
+        state: >-
+          {% set a = trigger.payload_json.after %}
+          {% set t = (a.snapshot.frame_time if a.snapshot is mapping and a.snapshot.frame_time is defined else a.start_time) | float(0) %}
+          {{ t | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) if t > 0 else this.state }}
+        attributes:
+          event_id: "{{ trigger.payload_json.after.id }}"
+  - trigger:
+      - trigger: mqtt
+        topic: frigate/events
+        value_template: "{{ value_json.after.camera ~ '/' ~ value_json.after.label ~ '/' ~ value_json.after.has_snapshot }}"
+        payload: "living_room/car/True"
+    sensor:
+      - name: "Living Room car last seen"
+        unique_id: frigate_last_seen_living_room_car
+        device_class: timestamp
+        icon: mdi:clock-outline
+        state: >-
+          {% set a = trigger.payload_json.after %}
+          {% set t = (a.snapshot.frame_time if a.snapshot is mapping and a.snapshot.frame_time is defined else a.start_time) | float(0) %}
+          {{ t | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) if t > 0 else this.state }}
+        attributes:
+          event_id: "{{ trigger.payload_json.after.id }}"
+  - trigger:
+      - trigger: mqtt
+        topic: frigate/events
+        value_template: "{{ value_json.after.camera ~ '/' ~ value_json.after.label ~ '/' ~ value_json.after.has_snapshot }}"
+        payload: "living_room/dog/True"
+    sensor:
+      - name: "Living Room dog last seen"
+        unique_id: frigate_last_seen_living_room_dog
+        device_class: timestamp
+        icon: mdi:clock-outline
+        state: >-
+          {% set a = trigger.payload_json.after %}
+          {% set t = (a.snapshot.frame_time if a.snapshot is mapping and a.snapshot.frame_time is defined else a.start_time) | float(0) %}
+          {{ t | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) if t > 0 else this.state }}
+        attributes:
+          event_id: "{{ trigger.payload_json.after.id }}"
+  - trigger:
+      - trigger: mqtt
+        topic: frigate/events
+        value_template: "{{ value_json.after.camera ~ '/' ~ value_json.after.label ~ '/' ~ value_json.after.has_snapshot }}"
+        payload: "living_room/cat/True"
+    sensor:
+      - name: "Living Room cat last seen"
+        unique_id: frigate_last_seen_living_room_cat
+        device_class: timestamp
+        icon: mdi:clock-outline
+        state: >-
+          {% set a = trigger.payload_json.after %}
+          {% set t = (a.snapshot.frame_time if a.snapshot is mapping and a.snapshot.frame_time is defined else a.start_time) | float(0) %}
+          {{ t | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) if t > 0 else this.state }}
+        attributes:
+          event_id: "{{ trigger.payload_json.after.id }}"

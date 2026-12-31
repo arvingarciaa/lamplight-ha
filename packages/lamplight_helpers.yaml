@@ -1,0 +1,78 @@
+# Helpers the dashboards read and write.
+input_boolean:
+  vacuum_room_kitchen:
+    name: "Vacuum room: Kitchen"
+    icon: mdi:robot-vacuum
+  vacuum_room_living_room:
+    name: "Vacuum room: Living room"
+    icon: mdi:robot-vacuum
+  vacuum_room_room:
+    name: "Vacuum room: Bedroom (1F)"
+    icon: mdi:robot-vacuum
+  vacuum_room_2f_master:
+    name: "Vacuum room: Master bedroom"
+    icon: mdi:robot-vacuum
+  vacuum_room_2f_emma:
+    name: "Vacuum room: Emma's room"
+    icon: mdi:robot-vacuum
+  vacuum_room_2f_living_room:
+    name: "Vacuum room: TV room"
+    icon: mdi:robot-vacuum
+input_datetime:
+  alex_home_since:
+    name: Alex home since
+    has_date: true
+    has_time: true
+  alex_birthday:
+    name: Alex birthday
+    has_date: true
+  mom_home_since:
+    name: Mom home since
+    has_date: true
+    has_time: true
+  mom_birthday:
+    name: Mom birthday
+    has_date: true
+  dad_home_since:
+    name: Dad home since
+    has_date: true
+    has_time: true
+  dad_birthday:
+    name: Dad birthday
+    has_date: true
+  chris_home_since:
+    name: Chris home since
+    has_date: true
+    has_time: true
+  chris_birthday:
+    name: Chris birthday
+    has_date: true
+  emma_home_since:
+    name: Emma home since
+    has_date: true
+    has_time: true
+  emma_birthday:
+    name: Emma birthday
+    has_date: true
+input_select:
+  vacuum_floor:
+    name: Vacuum floor
+    options: ["1st Floor", "2nd Floor"]
+  vacuum_mode:
+    name: Vacuum mode
+    options: [vacuum, vac_and_mop, mop]
+  vacuum_suction:
+    name: Vacuum suction
+    options: [quiet, balanced, turbo, max]
+  vacuum_mop:
+    name: Vacuum mop wetness
+    options: [low, medium, high]
+  vacuum_passes:
+    name: Vacuum passes
+    options: ["1", "2", "3"]
+input_text:
+  vacuum_job:
+    name: Vacuum status line
+    max: 120
+  tablet_seen:
+    name: Tablet answered page request
